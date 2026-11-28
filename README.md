@@ -36,27 +36,39 @@
 
     Evolve_Project/
     ├── .github/
-    │   ├── ISSUE_TEMPLATE/
-    │   ├── workflows/
-    │   ├── dependabot.yml
+    │   ├── ISSUE_TEMPLATE/        # Bug and feature templates
+    │   ├── workflows/             # CI (tests + ruff) and CodeQL
+    │   ├── CODEOWNERS             # Automatic review requests
+    │   ├── dependabot.yml         # Grouped weekly dependency updates
     │   └── pull_request_template.md
-    ├── .vscode/
+    ├── .vscode/                   # Shared editor settings
     ├── data/
-    │   ├── raw/
-    │   └── processed/
+    │   ├── raw/                   # Original datasets (not committed)
+    │   └── processed/             # Cleaned datasets (not committed)
     ├── docs/
-    │   └── entregas/
-    ├── notebooks/
-    ├── src/
-    ├── tests/
+    │   └── entregas/              # Master's deliverables (TFM0, TFM1…)
+    ├── models/                    # Trained models (not committed)
+    ├── notebooks/                 # Jupyter notebooks (NN_description.ipynb)
+    ├── reports/
+    │   └── figures/               # Generated charts (not committed)
+    ├── src/                       # Reusable Python code
+    ├── tests/                     # pytest tests
     ├── .gitignore
     ├── CONTRIBUTING.md
-    ├── pyproject.toml
-    ├── requirements.txt
+    ├── pyproject.toml             # ruff and pytest configuration
+    ├── requirements.txt           # Project libraries
+    ├── requirements-dev.txt       # + development tools (pytest, ruff)
     ├── SECURITY.md
     └── README.md
 
 `docs/entregas/` contains the deliverables for the master's programme (e.g. [`00_ideas.md`](docs/entregas/00_ideas.md) with the project proposals).
+
+### Conventions
+
+- **Deliverables:** `docs/entregas/NN_name.md`, numbered in delivery order.
+- **Notebooks:** `notebooks/NN_description.ipynb` (e.g. `01_eda.ipynb`). Clear large outputs before committing.
+- **Code:** move logic that is reused across notebooks into `src/` and cover it with tests in `tests/`.
+- **Data, models and figures** are generated locally and are not committed to Git.
 
 ## Requirements
 
@@ -86,7 +98,9 @@ Windows PowerShell:
 ### 3. Install dependencies
 
     python -m pip install --upgrade pip
-    python -m pip install -r requirements.txt
+    python -m pip install -r requirements-dev.txt
+
+`requirements-dev.txt` installs the project libraries (`requirements.txt`) plus the development tools.
 
 ## Development
 

@@ -42,12 +42,20 @@ Start from the latest `main` branch when possible:
 
 ## Dependencies
 
-Install the project dependencies with:
+Install the project and development dependencies with:
 
-    python -m pip install -r requirements.txt
+    python -m pip install -r requirements-dev.txt
 
-If a dependency changes, update `requirements.txt` when appropriate and
-explain the reason in the Pull Request.
+- `requirements.txt` lists only the libraries the project uses directly
+  (pandas, scikit-learn, etc.), pinned to exact versions.
+- `requirements-dev.txt` adds the development tools (pytest, ruff).
+
+When you add a library, add it to the right file with its exact version
+(`package==x.y.z`) and explain the reason in the Pull Request. Do not paste
+the output of `pip freeze`.
+
+Dependabot opens a single grouped Pull Request each week with dependency
+updates; review it like any other Pull Request.
 
 ## Testing and Code Quality
 

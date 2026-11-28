@@ -35,9 +35,11 @@ data/processed/*
 
 # Generated reports
 reports/figures/*
+!reports/figures/.gitkeep
 
 # Models
-models/
+models/*
+!models/.gitkeep
 
 # Build
 build/
