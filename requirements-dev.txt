@@ -1,0 +1,6 @@
+# Herramientas de desarrollo (tests y estilo), además de las librerías del proyecto.
+# Instalación: python -m pip install -r requirements-dev.txt
+-r requirements.txt
+
+pytest==9.1.1
+ruff==0.17.3
