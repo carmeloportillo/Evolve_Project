@@ -77,6 +77,7 @@ pluggy==1.7.0
 prometheus_client==0.26.0
 prompt_toolkit==3.0.53
 psutil==7.2.2
+psycopg[binary]>=3.2
 ptyprocess==0.7.0
 pure_eval==0.2.4
 pycparser==3.12
@@ -101,6 +102,7 @@ seaborn==0.13.2
 Send2Trash==2.1.0
 six==1.17.0
 soupsieve==3.0.4
+SQLAlchemy>=2.0
 stack-data==0.6.3
 terminado==0.18.1
 threadpoolctl==3.7.0
