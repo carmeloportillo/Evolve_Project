@@ -19,3 +19,7 @@ ipykernel==7.4.0
 
 # Utilidades
 python-dotenv==1.2.4
+
+# Base de datos (acceso a los datos del proyecto, ver docs/datos.md)
+psycopg[binary]>=3.2
+SQLAlchemy>=2.0
