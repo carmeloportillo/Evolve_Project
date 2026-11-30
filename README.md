@@ -102,6 +102,23 @@ Windows PowerShell:
 
 Jupyter notebooks are stored in `notebooks/`. Open them in Visual Studio Code and select the Python interpreter from the project's `.venv` environment.
 
+## Project Data (Idea 1)
+
+The anonymised dataset lives in a read-only PostgreSQL database (Supabase, schema `evolve_anon`).
+
+1. Ask Carmelo for the connection string (shared **privately only**, never in the repo).
+2. Copy `.env.example` to `.env` and paste it into `EVOLVE_DB_URL`.
+3. Load data from Python or a notebook:
+
+```python
+from src.datos import cargar
+
+funnel = cargar("funnel_cliente")
+```
+
+See [docs/datos.md](docs/datos.md) for the data dictionary, table relationships and anonymisation notes,
+and `notebooks/01_carga_datos.ipynb` for a first look.
+
 ## Data Management
 
 - `data/raw/` is intended for original, unmodified datasets.
