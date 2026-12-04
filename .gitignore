@@ -45,3 +45,5 @@ models/*
 build/
 dist/
 notebooks/oracleJdk-27/ 
+.venv312/
+.venv312/
