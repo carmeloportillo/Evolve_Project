@@ -45,3 +45,16 @@ models/*
 build/
 dist/
 notebooks/oracleJdk-27/ 
+
+# Credenciales
+.env
+*.env
+!*.env.example
+
+# Entornos virtuales
+.venv/
+venv/
+
+# Python
+__pycache__/
+.ipynb_checkpoints/

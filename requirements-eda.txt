@@ -1,0 +1,6 @@
+pandas>=2.2
+matplotlib>=3.9
+SQLAlchemy>=2.0
+psycopg[binary]>=3.2
+python-dotenv>=1.0
+ipykernel>=6.29
