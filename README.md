@@ -2,7 +2,7 @@
 
 📊 Data Science project focused on data analysis, exploratory data analysis (EDA), data visualization, and machine learning to extract meaningful insights and support data-driven decision-making.
 
-## Proyect members
+## Project members
 
 | Member | GitHub |
 |---|---|
@@ -11,6 +11,18 @@
 | Carmelo Portillo Herrera | [@carmeloportillo](https://github.com/carmeloportillo) |
 | Daniel Calvo Jiménez | [@DanielCJ-27-03](https://github.com/DanielCJ-27-03) |
 | Pamela Pineda Domínguez | [@pamela-pineda](https://github.com/pamela-pineda) |
+
+## Project status
+
+**Phase:** TFM0 — project proposal. The team is evaluating three proposals before choosing one.
+
+📄 Proposal sheet: [docs/entregas/00_ideas.md](docs/entregas/00_ideas.md)
+
+| # | Proposal | Authors |
+|---|---|---|
+| 1 | Sales funnel and process efficiency in a debt management company | Carmelo |
+| 2 | Predictive maintenance of bearings through anomaly detection | Antonio, Pamela |
+| 3 | Bank fraud detection with AI | Daniel, Eduardo |
 
 ## Project Objectives
 
@@ -24,26 +36,39 @@
 
     Evolve_Project/
     ├── .github/
-    │   ├── ISSUE_TEMPLATE/
-    │   ├── workflows/
-    │   ├── dependabot.yml
+    │   ├── ISSUE_TEMPLATE/        # Bug and feature templates
+    │   ├── workflows/             # CI (tests + ruff) and CodeQL
+    │   ├── CODEOWNERS             # Automatic review requests
+    │   ├── dependabot.yml         # Grouped weekly dependency updates
     │   └── pull_request_template.md
-    ├── .vscode/
+    ├── .vscode/                   # Shared editor settings
     ├── data/
-    │   ├── raw/
-    │   └── processed/
-    ├── entregas/
-    ├── notebooks/
-    ├── src/
-    ├── tests/
+    │   ├── raw/                   # Original datasets (not committed)
+    │   └── processed/             # Cleaned datasets (not committed)
+    ├── docs/
+    │   └── entregas/              # Master's deliverables (TFM0, TFM1…)
+    ├── models/                    # Trained models (not committed)
+    ├── notebooks/                 # Jupyter notebooks (NN_description.ipynb)
+    ├── reports/
+    │   └── figures/               # Generated charts (not committed)
+    ├── src/                       # Reusable Python code
+    ├── tests/                     # pytest tests
     ├── .gitignore
     ├── CONTRIBUTING.md
-    ├── pyproject.toml
-    ├── requirements.txt
+    ├── pyproject.toml             # ruff and pytest configuration
+    ├── requirements.txt           # Project libraries
+    ├── requirements-dev.txt       # + development tools (pytest, ruff)
     ├── SECURITY.md
     └── README.md
 
-`entregas/` contains the project deliverables for the master's programme (e.g. `00_Ideas.md` with the project proposals).
+`docs/entregas/` contains the deliverables for the master's programme (e.g. [`00_ideas.md`](docs/entregas/00_ideas.md) with the project proposals).
+
+### Conventions
+
+- **Deliverables:** `docs/entregas/NN_name.md`, numbered in delivery order.
+- **Notebooks:** `notebooks/NN_description.ipynb` (e.g. `01_eda.ipynb`). Clear large outputs before committing.
+- **Code:** move logic that is reused across notebooks into `src/` and cover it with tests in `tests/`.
+- **Data, models and figures** are generated locally and are not committed to Git.
 
 ## Requirements
 
@@ -73,7 +98,9 @@ Windows PowerShell:
 ### 3. Install dependencies
 
     python -m pip install --upgrade pip
-    python -m pip install -r requirements.txt
+    python -m pip install -r requirements-dev.txt
+
+`requirements-dev.txt` installs the project libraries (`requirements.txt`) plus the development tools.
 
 ## Development
 
@@ -88,6 +115,23 @@ Windows PowerShell:
 ### Work with notebooks
 
 Jupyter notebooks are stored in `notebooks/`. Open them in Visual Studio Code and select the Python interpreter from the project's `.venv` environment.
+
+## Project Data (Idea 1)
+
+The anonymised dataset lives in a read-only PostgreSQL database (Supabase, schema `evolve_anon`).
+
+1. Ask Carmelo for the connection string (shared **privately only**, never in the repo).
+2. Copy `.env.example` to `.env` and paste it into `EVOLVE_DB_URL`.
+3. Load data from Python or a notebook:
+
+```python
+from src.datos import cargar
+
+funnel = cargar("funnel_cliente")
+```
+
+See [docs/datos.md](docs/datos.md) for the data dictionary, table relationships and anonymisation notes,
+and `notebooks/01_carga_datos.ipynb` for a first look.
 
 ## Data Management
 

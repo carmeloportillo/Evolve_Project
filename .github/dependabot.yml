@@ -1,20 +1,31 @@
 version: 2
 
 updates:
-  # Actualizar dependencias de Python
+  # Actualizar dependencias de Python (un único PR semanal agrupado)
   - package-ecosystem: "pip"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
     labels:
       - "dependencies"
       - "python"
+    groups:
+      python-dependencies:
+        patterns:
+          - "*"
 
-  # Actualizar GitHub Actions
+  # Actualizar GitHub Actions (un único PR semanal agrupado)
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+      day: "monday"
     labels:
       - "dependencies"
       - "github-actions"
+    groups:
+      github-actions:
+        patterns:
+          - "*"
