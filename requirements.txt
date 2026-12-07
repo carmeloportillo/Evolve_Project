@@ -3,7 +3,7 @@
 
 # Análisis de datos
 numpy==2.5.5
-pandas==3.1.1
+pandas==3.1.2
 scipy==1.18.1
 
 # Visualización
