@@ -14,15 +14,29 @@
 
 ## Project status
 
-**Phase:** TFM0 — project proposal. The team is evaluating three proposals before choosing one.
+**Phase:** TFM1 — Activity 1 (Python): data sources, EDA and cleaning to a silver layer.
+The team works on **Idea 1: sales funnel and process efficiency in a debt management company**,
+with anonymised data from a real company. Candidate target variable: `firmo` (the client signs a contract).
 
-📄 Proposal sheet: [docs/entregas/00_ideas.md](docs/entregas/00_ideas.md)
+### Deliverables
 
-| # | Proposal | Authors |
+| # | Deliverable | Document | Status |
+|---|---|---|---|
+| TFM0 | Product ideas | [docs/entregas/00_ideas.md](docs/entregas/00_ideas.md) | Graded |
+| TFM1 | Python: sources, EDA and silver cleaning | [docs/entregas/01_python.md](docs/entregas/01_python.md) | Due 13 Dec 2026 |
+
+### Notebooks (TFM1)
+
+| Notebook | Content | Author |
 |---|---|---|
-| 1 | Sales funnel and process efficiency in a debt management company | Carmelo |
-| 2 | Predictive maintenance of bearings through anomaly detection | Antonio, Pamela |
-| 3 | Bank fraud detection with AI | Daniel, Eduardo |
+| [00_environment_check](notebooks/00_environment_check.ipynb) | Checks that the kernel uses the project `.venv` | Team |
+| [01_carga_datos](notebooks/01_carga_datos.ipynb) | Data loading and first look | Carmelo |
+| [02_eda_leads_oportunidades](notebooks/02_eda_leads_oportunidades.ipynb) | EDA of leads and opportunities | Antonio |
+| [03_eda_llamadas](notebooks/03_eda_llamadas.ipynb) | EDA of calls | Eduardo |
+| [04_eda_contratos_deudas](notebooks/04_eda_contratos_deudas.ipynb) | EDA of contracts, debts and payments | Daniel |
+| [05_limpieza_silver](notebooks/05_limpieza_silver.ipynb) | Cleaning rules, validation and silver export | Pamela |
+
+`notebooks/01_python.ipynb` is an early exercise on a different dataset and is not part of the TFM1 analysis.
 
 ## Project Objectives
 
@@ -44,8 +58,10 @@
     ├── .vscode/                   # Shared editor settings
     ├── data/
     │   ├── raw/                   # Original datasets (not committed)
-    │   └── processed/             # Cleaned datasets (not committed)
+    │   ├── processed/             # Intermediate datasets (not committed)
+    │   └── silver/                # Cleaned tables from notebook 05 (not committed)
     ├── docs/
+    │   ├── datos.md               # Data dictionary and anonymisation notes
     │   └── entregas/              # Master's deliverables (TFM0, TFM1…)
     ├── models/                    # Trained models (not committed)
     ├── notebooks/                 # Jupyter notebooks (NN_description.ipynb)
@@ -136,7 +152,8 @@ and `notebooks/01_carga_datos.ipynb` for a first look.
 ## Data Management
 
 - `data/raw/` is intended for original, unmodified datasets.
-- `data/processed/` is intended for cleaned or transformed datasets.
+- `data/processed/` is intended for intermediate datasets.
+- `data/silver/` holds the cleaned tables written by `notebooks/05_limpieza_silver.ipynb` (regenerate with *Run All*).
 - Do not commit confidential, personal, or sensitive data.
 - Large datasets should be shared through an approved storage solution rather than Git.
 
