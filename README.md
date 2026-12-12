@@ -146,7 +146,7 @@ from src.datos import cargar
 funnel = cargar("funnel_cliente")
 ```
 
-See [docs/datos.md](docs/datos.md) for the data dictionary, table relationships and anonymisation notes,
+See [data/README.md](data/README.md) for how to obtain the sample and generate the silver layer, and [docs/datos.md](docs/datos.md) for the data dictionary, table relationships and anonymisation notes,
 and `notebooks/01_carga_datos.ipynb` for a first look.
 
 ## Data Management

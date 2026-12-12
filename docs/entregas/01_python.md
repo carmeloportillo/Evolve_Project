@@ -23,7 +23,8 @@ todos se ejecutan de principio a fin con el entorno del repositorio (ver [README
 Todas las fuentes proceden de los sistemas internos de una empresa real de gestión de deudas. Los datos se
 extrajeron y **anonimizaron dentro de la empresa** antes de compartirse, y se publican al equipo en una base de
 datos PostgreSQL (Supabase), esquema `evolve_anon`, con un usuario de **solo lectura**. El diccionario completo
-está en [`docs/datos.md`](../datos.md).
+está en [`docs/datos.md`](../datos.md) y las instrucciones para obtener la muestra y generar silver, en
+[`data/README.md`](../../data/README.md).
 
 **Comunes a todas las fuentes**
 
@@ -76,6 +77,22 @@ individuales.
 - Hay duplicados exactos en deudas (31) y movimientos (80), y 697 `deuda_id` repetidos con valores distintos.
 - Importes negativos y fechas incoherentes (firma antes del envío) se marcan para revisión.
 
+**Errores de la anonimización detectados y corregidos en el origen (12/12/2026)**
+
+Al cruzar los resultados de los EDA con las tablas de detalle se detectaron dos errores introducidos al preparar
+los datos anonimizados (no en los sistemas de la empresa). Se corrigieron en la base de datos, con copia de
+seguridad de los valores anteriores:
+
+| Problema | Cómo se detectó | Corrección |
+|---|---|---|
+| En `funnel_cliente`, la deuda ausente se guardó con el valor de tope (`deuda_total = 100000`, `n_acreedores = 8`, también tarjetas y microcréditos) en 49.784 clientes sin ninguna deuda registrada | La correlación con `firmo` era anormalmente alta (−0,65) y no había filas en `deudas` para esos clientes | Ausencia → nulo; tipo de deuda ausente en clientes con deuda → 0. Solo 28 clientes están en el tope real |
+| Las tres fuentes de la base de leads adquirida a una empresa vinculada (F09, F13, F16; el 69 % de los leads) estaban agrupadas como `afiliado` | Revisión con el negocio del significado de cada fuente | Nueva clasificación `grupo_fuente` (`base_grupo`, `pagada_gestionada`, `comercial`, `propia`) y `subgrupo_fuente` (`bruta`, `reactivada`) |
+
+Las cifras por familia de fuente de este documento y del notebook 02 se calcularon **antes** de la segunda
+corrección: donde dicen "afiliado" incluyen la base adquirida. Con la clasificación nueva, los afiliados
+(`comercial`) son 8.386 clientes y firman el 2,2 %; la base adquirida sin reactivar, 37.158 clientes y el 3,0 %;
+la reactivada, el 8,1 %; y las fuentes pagadas y gestionadas (Meta, Google, WhatsApp), el 8,3 %.
+
 ## 3. Limpieza → silver
 
 El pipeline está en [`05_limpieza_silver.ipynb`](../../notebooks/05_limpieza_silver.ipynb). Criterio común:
@@ -98,7 +115,10 @@ Los datos **sirven** para el objetivo de la Idea 1: describir el embudo y modela
 **Limitaciones que condicionan las siguientes actividades**
 
 - Ventana de 11 semanas: no permite estacionalidad ni estudiar bajas a largo plazo.
-- Solo unos 4.700 clientes tienen la deuda detallada; habrá que trabajar con ese subconjunto o tratar los nulos.
+- Solo 4.664 clientes tienen la deuda detallada (los que llegan a oportunidad): sirve para un modelo a partir de
+  la oportunidad, no para puntuar el lead al entrar.
+- Las métricas de llamadas de `funnel_cliente` incluyen llamadas posteriores a la firma; para predecir `firmo`
+  hay que recalcularlas solo con las llamadas anteriores a ella.
 - Atribución parcial: la venta se enlaza con el lead a través de su preventa.
 - Las diferencias por fuente, hora o agente son asociaciones, no efectos causales.
 
