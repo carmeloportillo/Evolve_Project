@@ -12,8 +12,8 @@ salidas locales que genera el código, y todas están excluidas de Git (`.gitign
 
 ## 1. Cómo obtener la muestra (bronze)
 
-1. Pide la cadena de conexión a Carmelo. Se comparte **solo por privado**.
-2. Copia `.env.example` a `.env` en la raíz del repositorio y pega la cadena en `EVOLVE_DB_URL`.
+1. Pide a Carmelo tu usuario personal y su cadena de conexión. Se comparte **solo por privado**.
+2. Copia `.env.example` a `.env` en la raíz del repositorio y pega la cadena en `EVOLVE_DB_URL` (sustituyendo `TUNOMBRE` y `CONTRASEÑA`).
 3. Instala las dependencias: `python -m pip install -r requirements.txt`.
 4. Lee cualquier tabla del esquema `evolve_anon`:
 

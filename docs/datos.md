@@ -6,7 +6,7 @@ Están en una base de datos PostgreSQL (Supabase), esquema `evolve_anon`, con un
 
 ## Cómo acceder
 
-1. Pide la cadena de conexión a Carmelo (se comparte **solo por privado**).
+1. Pide a Carmelo tu usuario personal y su cadena de conexión (se comparte **solo por privado**).
 2. Copia `.env.example` a `.env` y pega la cadena en `EVOLVE_DB_URL`.
 3. Instala dependencias: `python -m pip install -r requirements.txt`.
 4. En Python o en un notebook:
@@ -68,7 +68,8 @@ cuentan solo lo ocurrido **después** de su primer lead.
 | `cliente_id` | ID anónimo del cliente. |
 | `f_primer_lead` | Fecha/hora del primer lead (desplazada). |
 | `hora_local`, `dia_semana` | Hora (0–23) y día ISO (1 = lunes) del primer lead, reales. |
-| `fuente_id`, `familia_fuente`, `canal` | Origen del primer lead: código, familia (`afiliado`, `meta`, `google`, `whatsapp`, `campana_propia`, `web_propia`, `otra`) y canal (`landing`, `comentario`, `whatsapp`). |
+| `fuente_id`, `familia_fuente`, `canal` | Origen del primer lead: código, familia (`base_grupo`, `afiliado`, `meta`, `google`, `whatsapp`, `campana_propia`, `web_propia`, `otra`) y canal (`landing`, `comentario`, `whatsapp`). |
+| `grupo_fuente`, `subgrupo_fuente` | Relación con la fuente: `base_grupo` (base de leads adquirida a una empresa vinculada; subgrupo `bruta` o `reactivada` tras una campaña de reactivación), `pagada_gestionada` (Meta, Google, WhatsApp), `comercial` (afiliados), `propia` (web). Añadidas el 12/12/2026. |
 | `n_leads` | Veces que ha entrado como lead (repeticiones). |
 | `n_llamadas`, `n_salientes`, `n_contestadas` | Llamadas totales, salientes y contestadas (`answered` o `done`). |
 | `seg_conversacion` | Segundos totales en llamadas contestadas. |
@@ -77,8 +78,8 @@ cuentan solo lo ocurrido **después** de su primer lead.
 | `n_oportunidades` | Oportunidades abiertas en el CRM. |
 | `preventa_ganada`, `venta_ganada` | Si superó la fase de preventa / de venta. |
 | `ultimo_motivo_grupo` | Motivo de cierre más reciente, agrupado (`Perdido`, `No perfila`, `Devuelta`…). |
-| `deuda_total`, `n_acreedores`, `n_tipos_deuda` | Deuda declarada en la oportunidad más completa. **Tope**: `deuda_total` ≤ 100.000 y `n_acreedores` ≤ 8 (8 = "8 o más"). |
-| `tiene_deuda_publica`, `deuda_tarjetas`, `deuda_microcreditos` | Detalle del tipo de deuda (mismo tope de 100.000). |
+| `deuda_total`, `n_acreedores`, `n_tipos_deuda` | Deuda declarada en la oportunidad más completa. **Tope**: `deuda_total` ≤ 100.000 y `n_acreedores` ≤ 8 (8 = "8 o más"). **Nulo** si el cliente no tiene ninguna deuda registrada (corregido el 12/12/2026: antes aparecía el valor de tope). |
+| `tiene_deuda_publica`, `deuda_tarjetas`, `deuda_microcreditos` | Detalle del tipo de deuda (mismo tope de 100.000). `0` si el cliente tiene deudas pero no de ese tipo; nulo si no tiene ninguna. |
 | **`firmo`** | **Variable objetivo**: ha firmado al menos un contrato. |
 | `producto`, `tarifa` | Producto (`lso`, `programa`, `reclamacion`) y modalidad (`cuotas_12`, `unico`…) del primer contrato. |
 | `dias_hasta_firma` | Días desde el primer lead hasta la primera firma. |
@@ -91,7 +92,7 @@ cuentan solo lo ocurrido **después** de su primer lead.
 > tratar los nulos de forma explícita.
 
 ### `leads` — cada entrada de un teléfono como lead
-`lead_id`, `cliente_id`, `fecha`, `hora_local`, `dia_semana`, `fuente_id`, `familia_fuente`, `canal`, `es_nueva` (marca de lead nuevo que trae el sistema de origen).
+`lead_id`, `cliente_id`, `fecha`, `hora_local`, `dia_semana`, `fuente_id`, `familia_fuente`, `grupo_fuente`, `subgrupo_fuente`, `canal`, `es_nueva` (marca de lead nuevo que trae el sistema de origen).
 
 ### `llamadas` — cada llamada de la centralita (~414.000)
 `cliente_id`, `agente_id`, `inicio`, `hora_local`, `dia_semana`, `sentido` (`entrante`/`saliente`), `duracion_seg`, `resultado` (`answered`, `done`, `no_answer`, `busy`, `voicemail`, `short_answer`, `dropped`), `tipo_linea` (`pool_saliente`, `dialer`, `meta`, `google_ads`, `fijo`…).

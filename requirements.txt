@@ -1,25 +1,27 @@
-# Librerías del proyecto (dependencias directas).
+# Librerías del proyecto (dependencias directas), con versión fijada.
 # Instalación: python -m pip install -r requirements.txt
+# Al añadir una librería: versión exacta (paquete==x.y.z) y un comentario con su uso.
 
 # Análisis de datos
-numpy==2.5.5
-pandas==3.1.2
-scipy==1.18.1
+numpy==2.5.5            # cálculo numérico (notebooks 02–05)
+pandas==3.1.2           # tablas y limpieza (todos los notebooks)
+scipy==1.18.1           # estadística (Actividad 3)
 
 # Visualización
-matplotlib==3.11.2
-seaborn==0.13.2
+matplotlib==3.11.2      # gráficos de los EDA
+seaborn==0.13.2         # gráficos estadísticos (notebook 02)
 
 # Machine learning
-scikit-learn==1.9.1
+scikit-learn==1.9.1     # modelos (Actividad 4)
 
 # Notebooks
-jupyter==1.1.1
-ipykernel==7.4.0
+jupyter==1.1.1          # entorno de notebooks
+ipykernel==7.4.0        # kernel de la .venv en VS Code
 
-# Utilidades
-python-dotenv==1.2.4
+# Acceso a los datos (src/datos.py, ver data/README.md)
+python-dotenv==1.2.4    # lee EVOLVE_DB_URL del fichero .env
+psycopg[binary]==3.3.10 # conector PostgreSQL
+SQLAlchemy==2.1.10      # conexión y consultas desde pandas
 
-# Base de datos (acceso a los datos del proyecto, ver docs/datos.md)
-psycopg[binary]>=3.3.9
-SQLAlchemy>=2.1.9
+# Ficheros Excel
+openpyxl==3.1.5         # lectura de .xlsx (notebooks/01_python.ipynb)
