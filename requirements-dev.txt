@@ -3,4 +3,4 @@
 -r requirements.txt
 
 pytest==9.2.0           # tests (carpeta tests/)
-ruff==0.17.6            # estilo y errores de código (src/ y tests/)
+ruff==0.17.7            # estilo y errores de código (src/ y tests/)
