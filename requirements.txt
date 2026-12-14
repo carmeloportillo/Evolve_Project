@@ -12,7 +12,7 @@ matplotlib==3.11.2      # gráficos de los EDA
 seaborn==0.13.2         # gráficos estadísticos (notebook 02)
 
 # Machine learning
-scikit-learn==1.9.1     # modelos (Actividad 4)
+scikit-learn==1.10.0     # modelos (Actividad 4)
 
 # Notebooks
 jupyter==1.1.1          # entorno de notebooks
