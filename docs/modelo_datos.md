@@ -10,8 +10,9 @@ Learning y el producto (cuadro de mando). Estado: **diseño propuesto, pendiente
   usuario personal para generar silver y el resultado se trabaja en una base propia (`evolve_gold`).
 - **Esquema `silver`:** una tabla por fuente, ya limpia, cargada desde `data/silver/*.csv`.
 - **Esquema `gold`:** tablas materializadas para el análisis, creadas con SQL a partir de `silver`.
-- **Reconstrucción:** `01_crear_tablas.sql` → carga de silver → `02_generar_gold.sql` → `03_validar_gold.sql`.
-  Los scripts borran y recrean las tablas, así que repetirlos no duplica filas.
+- **Reconstrucción prevista:** `01_crear_tablas.sql` (este modelo) → carga de silver → generación de gold →
+  validación. Los dos últimos pasos son otras partes de la entrega. `01_crear_tablas.sql` borra y recrea las
+  tablas, así que repetirlo no duplica filas.
 
 ## 2. Qué debe permitir la capa gold
 
@@ -49,12 +50,70 @@ erDiagram
     CONTRATOS |o--o{ MOVIMIENTOS : "contrato_id (parcial)"
     DEUDAS |o--o{ LIQUIDACIONES : "deuda_id (parcial)"
     FUNNEL_CLIENTE ||--|| CLIENTE_MODELO : "cliente_id"
-    CLIENTE_MODELO }o--|| CONVERSION_FUENTE : "agrupa por origen"
-    LLAMADAS }o--|| LLAMADAS_HORA_DIA : "agrupa por día, hora y sentido"
+    CONVERSION_FUENTE ||..o{ CLIENTE_MODELO : "agrupa por origen"
+    LLAMADAS_HORA_DIA ||..o{ LLAMADAS : "agrupa por dia, hora y sentido"
+
+    FUNNEL_CLIENTE {
+        text cliente_id PK
+        timestamp f_primer_lead
+        boolean firmo
+    }
+    LEADS {
+        text lead_id PK
+        text cliente_id FK "UNIQUE con fecha"
+        timestamp fecha
+    }
+    OPORTUNIDADES {
+        text opp_id PK
+        text cliente_id "sin FK"
+        text lead_id "sin FK"
+    }
+    CONTRATOS {
+        text contrato_id PK
+        text cliente_id "sin FK"
+        text opp_id "sin FK"
+    }
+    DEUDAS {
+        bigint deuda_pk PK
+        text deuda_id "no unico"
+        text opp_id "sin FK"
+    }
+    LIQUIDACIONES {
+        bigint liq_pk PK
+        text deuda_id "sin FK"
+        text opp_id "sin FK"
+    }
+    MOVIMIENTOS {
+        bigint mov_pk PK
+        text contrato_id "sin FK"
+        text cliente_id "sin FK"
+    }
+    LLAMADAS {
+        bigint llamada_pk PK
+        text cliente_id "sin FK"
+        timestamp inicio
+    }
+    CLIENTE_MODELO {
+        text cliente_id PK, FK
+        boolean firmo
+    }
+    CONVERSION_FUENTE {
+        text grupo_fuente PK
+        text subgrupo_fuente PK
+        text familia_fuente PK
+        text canal PK
+    }
+    LLAMADAS_HORA_DIA {
+        smallint dia_semana PK
+        smallint hora_local PK
+        text sentido PK
+    }
 ```
 
-«Parcial» significa que la relación existe pero no todas las filas tienen correspondencia (ver §3). Las tres
-tablas gold salen de silver; `conversion_fuente` se calcula sobre `cliente_modelo`.
+Línea continua: relación entre tablas silver o entre silver y `cliente_modelo`. Línea de puntos: tabla gold que
+resume otra por agrupación (no hay clave foránea). «Parcial» significa que la relación existe pero no todas las
+filas tienen correspondencia (ver §3), por eso no se declara clave foránea. Las tres tablas gold salen de silver;
+`conversion_fuente` se calcula sobre `cliente_modelo`.
 
 ## 5. Relaciones y control de filas
 
@@ -67,7 +126,7 @@ tablas gold salen de silver; `conversion_fuente` se calcula sobre `cliente_model
 | `deudas` → `liquidaciones` | N a N por `deuda_id` repetido | **No se usa en gold.** Hasta decidir qué fila vale, la deuda sale de `funnel_cliente`. |
 | `movimientos` → `contratos` | N a 1, con 5.608 sin contrato | **No se usa en gold** por ahora: los cobros de cuota deberán enlazarse por `cliente_id`. |
 
-Cada generación de gold se comprueba contando filas antes y después de cada unión (`03_validar_gold.sql`).
+Al generar gold hay que contar las filas antes y después de cada unión: `cliente_modelo` debe tener exactamente las 54.448 filas de `funnel_cliente`.
 
 ## 6. Salida: tablas gold
 
@@ -131,17 +190,48 @@ Cada generación de gold se comprueba contando filas antes y después de cada un
 > **Condición para quien consuma esta tabla:** `done` solo aparece en entrantes, así que la tasa de contacto de
 > las entrantes es 100 % por construcción. Las comparaciones de contacto deben hacerse sobre `sentido = 'saliente'`.
 
-## 7. Decisiones de diseño
+## 7. Tipos de datos y restricciones
 
-- **Tres tablas gold, no más.** Cada una tiene un uso y una granularidad distintos. No se crean tablas por rutina.
-- **Silver relacional sin FKs forzadas** donde hay filas sin correspondencia; las marcas de calidad de silver
-  (`fuera_funnel`, `sin_contrato`, `deuda_id_repetido`…) permiten decidir en cada análisis.
-- **Desnormalizado en gold:** `cliente_modelo` repite atributos de origen en cada fila porque el modelo necesita una
-  tabla plana.
-- **No hay `gold.cobros_contrato`** todavía: el 87 % de los movimientos (5.608 de 6.464) no trae `contrato_id`; hasta decidir cómo enlazar
-  por `cliente_id` sin multiplicar filas sería inexacta.
+| Tipo | Se usa para | Por qué |
+|---|---|---|
+| `TEXT` | Identificadores (`C000123`, `O…`) y categorías | Los ID son códigos anónimos, no números: operar con ellos no tiene sentido. |
+| `INTEGER`, `SMALLINT` | Recuentos, hora (0–23) y día (1–7) | Valores enteros pequeños. |
+| `NUMERIC` | Importes, duraciones, tasas | Exacto, sin los errores de redondeo de `FLOAT`. |
+| `TIMESTAMP` | Fechas y horas | Sin zona horaria: las fechas están desplazadas y no son reales. |
+| `BOOLEAN` | `firmo` y marcas de calidad (`fuera_funnel`, `sin_contrato`…) | Sí/no explícito. |
+| `BIGSERIAL` | Claves artificiales (`deuda_pk`, `liq_pk`, `mov_pk`, `llamada_pk`) | Tablas sin identificador natural fiable. |
 
-## 8. Cobertura y actualización
+| Restricción | Dónde | Qué garantiza |
+|---|---|---|
+| `PRIMARY KEY` | Todas las tablas | Una fila = una unidad del grano; sin duplicados. En gold, la clave es el grano (§6). |
+| `FOREIGN KEY` | `leads → funnel_cliente`; `gold.cliente_modelo → funnel_cliente` | Solo donde silver garantiza que no hay huérfanos (§3). |
+| `UNIQUE` | `leads (cliente_id, fecha)` | Un solo lead por cliente y fecha, la regla de limpieza de silver. |
+| `NOT NULL` | Claves, `firmo`, `n_leads`, recuentos de gold | Campos sin los que la fila no tiene sentido. |
+| `CHECK` | Gold: `hora_local` 0–23, `dia_semana` 1–7, tasas 0–1, recuentos ≥ 0, `contestadas ≤ llamadas` | Rechaza valores imposibles al generar gold. |
+| `DEFAULT` | `subgrupo_fuente = 'sin_subgrupo'` | La clave de `conversion_fuente` no admite nulos. |
+
+## 8. Decisiones de diseño y normalización
+
+- **Silver sigue el modelo de las fuentes.** Una tabla por entidad (cliente, lead, oportunidad, contrato, deuda,
+  liquidación, movimiento, llamada), cada una con su clave. Es un diseño normalizado: un dato se guarda en un solo
+  sitio y las relaciones van por identificadores.
+- **Gold se desnormaliza a propósito.** `cliente_modelo` repite los atributos de origen en cada cliente y trae ya
+  calculadas las agregaciones de llamadas y contratos, porque el modelo y el análisis necesitan una tabla plana y
+  evitar uniones repetidas (que son la fuente de filas duplicadas).
+- **Tres tablas gold, no una ni más.** Hay tres usos con tres granularidades distintas (cliente, origen, franja
+  horaria); meterlas en una sola obligaría a repetir filas o a mezclar niveles. No se crean más por rutina.
+- **No se separa `fuentes` como dimensión.** `grupo_fuente`, `familia_fuente` y `subgrupo_fuente` se repiten por
+  lead, pero dependen de `fuente_id` y tienen pocos valores. Una tabla aparte añadiría una unión en cada consulta sin
+  ganar nada en este volumen. Si las fuentes crecieran o cambiaran de clasificación, sería lo primero que se separaría.
+- **No se incluyen `agentes` ni `asignaciones`.** `agente_id` aparece en llamadas y oportunidades, pero ninguno de
+  los tres usos de gold lo necesita todavía. Se añadirá cuando se analice el rendimiento por agente.
+- **Silver relacional sin claves foráneas forzadas** donde hay filas sin correspondencia; las marcas de calidad
+  (`fuera_funnel`, `sin_contrato`, `deuda_id_repetido`…) permiten decidir en cada análisis. Es coherente con el
+  criterio del proyecto: no eliminar en silencio.
+- **No hay `gold.cobros_contrato`** todavía: el 87 % de los movimientos (5.608 de 6.464) no trae `contrato_id`; hasta
+  decidir cómo enlazar por `cliente_id` sin multiplicar filas sería inexacta.
+
+## 9. Cobertura y actualización
 
 - **Cobertura:** una única extracción de unas 11 semanas. No sirve para estacionalidad ni para bajas a largo plazo.
 - **Actualización diseñada:** regenerar gold completo desde silver cuando cambie silver. **Implementada:** carga
@@ -149,7 +239,7 @@ Cada generación de gold se comprueba contando filas antes y después de cada un
 - **Importes y fechas:** importes multiplicados por un factor desconocido y fechas desplazadas; se interpretan
   ratios, porcentajes y duraciones, no euros ni fechas de calendario.
 
-## 9. Pendiente de validar
+## 10. Pendiente de validar
 
 - Que las fechas de `llamadas` y de `leads` estén desplazadas de forma coherente, para que "llamadas hasta la
   firma" tenga sentido. Se comprobará recalculando `min_hasta_primera_llamada` y comparándolo con silver.
