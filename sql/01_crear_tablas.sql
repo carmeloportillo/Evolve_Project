@@ -1,9 +1,9 @@
 -- =====================================================================
 -- 01_crear_tablas.sql · Actividad 2 (SQL) · PostgreSQL
 -- Crea los esquemas `silver` (entrada, cargada desde data/silver/*.csv)
--- y `gold` (salida, la rellena 02_generar_gold.sql).
+-- y `gold` (salida, la rellena el script de generación de gold).
 --
--- Orden de ejecución:   01_crear_tablas.sql -> carga de silver -> 02_generar_gold.sql -> 03_validar_gold.sql
+-- Orden de ejecución:   01_crear_tablas.sql -> carga de silver -> generación de gold -> validación
 -- Crear la base (una vez):  createdb evolve_gold        (o desde pgAdmin)
 -- Ejecutar:                 psql -d evolve_gold -f sql/01_crear_tablas.sql
 --
@@ -220,57 +220,75 @@ CREATE INDEX ix_movimientos_cliente   ON silver.movimientos (cliente_id);
 CREATE INDEX ix_llamadas_cliente      ON silver.llamadas (cliente_id, inicio);
 
 -- ---------------------------------------------------------------------
--- GOLD (tres tablas, tres granularidades; las rellena 02_generar_gold.sql)
+-- GOLD (tres tablas, tres granularidades; las rellena el script de generación de gold)
+-- Parámetros de diseño (docs/modelo_datos.md §6.1), a confirmar con el equipo:
+--   ventana de contacto = 7 días desde el primer lead (las métricas de llamadas solo miran ese periodo)
+--   horizonte de firma  = 30 días desde el primer lead (variable objetivo firmo_30d)
 -- ---------------------------------------------------------------------
 
--- Una fila por cliente. Base del análisis estadístico y del modelo de probabilidad de firma (`firmo`).
--- Las métricas de llamadas se recalculan solo con llamadas hasta la primera firma (sin fuga de información).
+-- Una fila por cliente. Base del análisis estadístico y del modelo de probabilidad de firma.
+-- Cada campo tiene un momento de disponibilidad (§6.1): los de "resultado" no se usan como predictores.
 CREATE TABLE gold.cliente_modelo (
-    cliente_id                      TEXT PRIMARY KEY REFERENCES silver.funnel_cliente (cliente_id),
-    f_primer_lead                   TIMESTAMP NOT NULL,
-    hora_local                      SMALLINT CHECK (hora_local BETWEEN 0 AND 23),
-    dia_semana                      SMALLINT CHECK (dia_semana BETWEEN 1 AND 7),
-    fuente_id                       TEXT,
-    familia_fuente                  TEXT,
-    grupo_fuente                    TEXT,
-    subgrupo_fuente                 TEXT,
-    canal                           TEXT,
-    n_leads                         INTEGER NOT NULL CHECK (n_leads >= 1),
-    n_llamadas_hasta_firma          INTEGER NOT NULL CHECK (n_llamadas_hasta_firma >= 0),
-    n_salientes_hasta_firma         INTEGER NOT NULL CHECK (n_salientes_hasta_firma >= 0),
-    n_contestadas_hasta_firma       INTEGER NOT NULL CHECK (n_contestadas_hasta_firma >= 0),
-    seg_conversacion_hasta_firma    NUMERIC CHECK (seg_conversacion_hasta_firma >= 0),
-    min_hasta_primera_llamada       NUMERIC CHECK (min_hasta_primera_llamada >= 0),
-    min_hasta_primer_contacto       NUMERIC CHECK (min_hasta_primer_contacto >= 0),
-    n_oportunidades                 INTEGER NOT NULL CHECK (n_oportunidades >= 0),
-    tiene_oportunidad               BOOLEAN NOT NULL,
-    preventa_ganada                 BOOLEAN,
-    venta_ganada                    BOOLEAN,
-    deuda_total                     NUMERIC CHECK (deuda_total >= 0),
-    n_acreedores                    INTEGER CHECK (n_acreedores BETWEEN 0 AND 8),
-    deuda_tarjetas                  NUMERIC CHECK (deuda_tarjetas >= 0),
-    deuda_microcreditos             NUMERIC CHECK (deuda_microcreditos >= 0),
-    tiene_deuda_publica             BOOLEAN,
-    firmo                           BOOLEAN NOT NULL,
-    producto                        TEXT,
-    dias_hasta_firma                NUMERIC CHECK (dias_hasta_firma >= 0)
+    -- identificación y observación
+    cliente_id                   TEXT PRIMARY KEY REFERENCES silver.funnel_cliente (cliente_id),
+    f_primer_lead                TIMESTAMP NOT NULL,
+    dias_observados              INTEGER NOT NULL CHECK (dias_observados >= 0),
+    observacion_completa         BOOLEAN NOT NULL,   -- dias_observados >= 30: firmo_30d es fiable
+    -- al entrar el lead
+    hora_local                   SMALLINT CHECK (hora_local BETWEEN 0 AND 23),
+    dia_semana                   SMALLINT CHECK (dia_semana BETWEEN 1 AND 7),
+    fuente_id                    TEXT,
+    familia_fuente               TEXT,
+    grupo_fuente                 TEXT,
+    subgrupo_fuente              TEXT,
+    canal                        TEXT,
+    -- contacto en la ventana de 7 días (y siempre antes de la primera firma)
+    n_leads_7d                   INTEGER NOT NULL CHECK (n_leads_7d >= 1),
+    n_llamadas_7d                INTEGER NOT NULL CHECK (n_llamadas_7d >= 0),
+    n_salientes_7d               INTEGER NOT NULL CHECK (n_salientes_7d BETWEEN 0 AND n_llamadas_7d),
+    n_contestadas_7d             INTEGER NOT NULL CHECK (n_contestadas_7d BETWEEN 0 AND n_llamadas_7d),
+    seg_conversacion_7d          NUMERIC NOT NULL CHECK (seg_conversacion_7d >= 0),
+    min_hasta_primera_llamada    NUMERIC CHECK (min_hasta_primera_llamada BETWEEN 0 AND 10080),
+    min_hasta_primer_contacto    NUMERIC CHECK (min_hasta_primer_contacto BETWEEN 0 AND 10080),
+    -- tras llegar a oportunidad
+    tiene_oportunidad            BOOLEAN NOT NULL,
+    deuda_total                  NUMERIC CHECK (deuda_total >= 0),
+    n_acreedores                 SMALLINT CHECK (n_acreedores BETWEEN 0 AND 8),
+    deuda_tarjetas               NUMERIC CHECK (deuda_tarjetas >= 0),
+    deuda_microcreditos          NUMERIC CHECK (deuda_microcreditos >= 0),
+    tiene_deuda_publica          BOOLEAN,
+    -- resultado (variables objetivo y descriptivas; NO son predictores)
+    firmo                        BOOLEAN NOT NULL,
+    firmo_30d                    BOOLEAN NOT NULL,
+    dias_hasta_firma             INTEGER CHECK (dias_hasta_firma >= 0),
+    producto                     TEXT CHECK (producto IN ('lso', 'programa', 'reclamacion')),
+    preventa_ganada              BOOLEAN,
+    venta_ganada                 BOOLEAN,
+    n_oportunidades              INTEGER NOT NULL CHECK (n_oportunidades >= 0),
+    CHECK (firmo OR NOT firmo_30d),                                   -- firmo_30d implica firmo
+    CHECK (tiene_oportunidad = (n_oportunidades > 0)),
+    CHECK (dias_hasta_firma IS NULL OR firmo)
 );
 
 -- Una fila por combinación de origen. Alimenta el cuadro de mando del embudo por fuente.
+-- Las tasas se calculan solo sobre los clientes con observación completa (sin censura).
 CREATE TABLE gold.conversion_fuente (
     grupo_fuente              TEXT NOT NULL,
     subgrupo_fuente           TEXT NOT NULL DEFAULT 'sin_subgrupo',
     familia_fuente            TEXT NOT NULL,
     canal                     TEXT NOT NULL,
     clientes                  INTEGER NOT NULL CHECK (clientes > 0),
-    clientes_con_oportunidad  INTEGER NOT NULL CHECK (clientes_con_oportunidad BETWEEN 0 AND clientes),
-    clientes_firmaron         INTEGER NOT NULL CHECK (clientes_firmaron BETWEEN 0 AND clientes),
-    tasa_oportunidad          NUMERIC NOT NULL CHECK (tasa_oportunidad BETWEEN 0 AND 1),
-    tasa_firma                NUMERIC NOT NULL CHECK (tasa_firma BETWEEN 0 AND 1),
+    clientes_evaluables       INTEGER NOT NULL CHECK (clientes_evaluables BETWEEN 0 AND clientes),
+    clientes_con_oportunidad  INTEGER NOT NULL CHECK (clientes_con_oportunidad BETWEEN 0 AND clientes_evaluables),
+    clientes_firmaron_30d     INTEGER NOT NULL CHECK (clientes_firmaron_30d BETWEEN 0 AND clientes_evaluables),
+    tasa_oportunidad          NUMERIC CHECK (tasa_oportunidad BETWEEN 0 AND 1),   -- nula si no hay evaluables
+    tasa_firma_30d            NUMERIC CHECK (tasa_firma_30d BETWEEN 0 AND 1),
+    muestra_pequena           BOOLEAN NOT NULL,                                   -- clientes_evaluables < 100
     PRIMARY KEY (grupo_fuente, subgrupo_fuente, familia_fuente, canal)
 );
 
 -- Una fila por día de la semana, hora local y sentido. Responde "cuándo se llama y cuándo se contacta".
+-- Incluye todas las llamadas de silver, también las de clientes fuera del funnel.
 CREATE TABLE gold.llamadas_hora_dia (
     dia_semana             SMALLINT NOT NULL CHECK (dia_semana BETWEEN 1 AND 7),
     hora_local             SMALLINT NOT NULL CHECK (hora_local BETWEEN 0 AND 23),
@@ -278,6 +296,7 @@ CREATE TABLE gold.llamadas_hora_dia (
     llamadas               INTEGER NOT NULL CHECK (llamadas > 0),
     contestadas            INTEGER NOT NULL CHECK (contestadas BETWEEN 0 AND llamadas),
     tasa_contacto          NUMERIC NOT NULL CHECK (tasa_contacto BETWEEN 0 AND 1),
-    seg_conversacion       NUMERIC CHECK (seg_conversacion >= 0),
+    seg_conversacion       NUMERIC NOT NULL CHECK (seg_conversacion >= 0),
+    muestra_pequena        BOOLEAN NOT NULL,                                      -- llamadas < 100
     PRIMARY KEY (dia_semana, hora_local, sentido)
 );

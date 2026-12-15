@@ -18,8 +18,8 @@ Learning y el producto (cuadro de mando). Estado: **diseño propuesto, pendiente
 
 | Uso | Quién lo consume | Pregunta que responde | Tabla |
 |---|---|---|---|
-| Modelar la probabilidad de firma | Estadística y ML | ¿Qué características del cliente y de su contacto se asocian con `firmo`? | `gold.cliente_modelo` |
-| Comparar el embudo por origen | Cuadro de mando | ¿Qué fuentes traen más oportunidades y firmas? | `gold.conversion_fuente` |
+| Modelar la probabilidad de firma | Estadística y ML | Con lo que se sabe en la primera semana, ¿qué clientes firmarán en 30 días? | `gold.cliente_modelo` |
+| Comparar el embudo por origen | Cuadro de mando | ¿Qué fuentes traen más oportunidades y firmas, y con cuánta muestra? | `gold.conversion_fuente` |
 | Ver cuándo se llama y se contacta | Cuadro de mando, dirección comercial | ¿En qué día y hora se contesta más? | `gold.llamadas_hora_dia` |
 
 ## 3. Entrada: tablas silver
@@ -45,7 +45,7 @@ erDiagram
     FUNNEL_CLIENTE ||--o{ LEADS : "cliente_id"
     FUNNEL_CLIENTE ||--o{ LLAMADAS : "cliente_id (parcial)"
     LEADS |o--o{ OPORTUNIDADES : "lead_id (parcial)"
-    OPORTUNIDADES ||--o{ DEUDAS : "opp_id"
+    OPORTUNIDADES |o--o{ DEUDAS : "opp_id (sin comprobar)"
     OPORTUNIDADES |o--o{ CONTRATOS : "opp_id (parcial)"
     CONTRATOS |o--o{ MOVIMIENTOS : "contrato_id (parcial)"
     DEUDAS |o--o{ LIQUIDACIONES : "deuda_id (parcial)"
@@ -95,13 +95,15 @@ erDiagram
     }
     CLIENTE_MODELO {
         text cliente_id PK, FK
-        boolean firmo
+        boolean observacion_completa
+        boolean firmo_30d "objetivo"
     }
     CONVERSION_FUENTE {
         text grupo_fuente PK
         text subgrupo_fuente PK
         text familia_fuente PK
         text canal PK
+        boolean muestra_pequena
     }
     LLAMADAS_HORA_DIA {
         smallint dia_semana PK
@@ -112,15 +114,16 @@ erDiagram
 
 Línea continua: relación entre tablas silver o entre silver y `cliente_modelo`. Línea de puntos: tabla gold que
 resume otra por agrupación (no hay clave foránea). «Parcial» significa que la relación existe pero no todas las
-filas tienen correspondencia (ver §3), por eso no se declara clave foránea. Las tres tablas gold salen de silver;
+filas tienen correspondencia (ver §3), por eso no se declara clave foránea; «sin comprobar», que aún no se ha
+medido si hay huérfanos (§11). Las tres tablas gold salen de silver;
 `conversion_fuente` se calcula sobre `cliente_modelo`.
 
 ## 5. Relaciones y control de filas
 
 | Unión | Cardinalidad esperada | Cómo se evita multiplicar o perder filas |
 |---|---|---|
-| `funnel_cliente` → `leads` | 1 a N | `leads` se agrega por cliente antes de unir. |
-| `funnel_cliente` → `llamadas` | 1 a N (algunos clientes sin llamadas) | Se agrega por cliente en una subconsulta y se une con `LEFT JOIN`; los clientes sin llamadas quedan en 0. |
+| `funnel_cliente` → `leads` | 1 a N | `leads` se agrega por cliente (solo los de la ventana de 7 días) antes de unir. |
+| `funnel_cliente` → `llamadas` | 1 a N (algunos clientes sin llamadas) | Se agrega por cliente en una subconsulta y se une con `LEFT JOIN`; los clientes sin llamadas quedan en 0. Las llamadas de clientes que nunca fueron lead **no entran** en `cliente_modelo`, pero sí en `llamadas_hora_dia`: los totales de ambas tablas no tienen por qué coincidir. |
 | `funnel_cliente` → `oportunidades` | 1 a N | Se cuenta por cliente antes de unir; `n_oportunidades = 0` si no hay. |
 | `funnel_cliente` → `contratos` | 1 a N | Un cliente puede tener varios contratos: se reduce a una fila por cliente (`bool_or(firmado)`, `min(f_primera_firma)`) antes de unir. |
 | `deudas` → `liquidaciones` | N a N por `deuda_id` repetido | **No se usa en gold.** Hasta decidir qué fila vale, la deuda sale de `funnel_cliente`. |
@@ -132,30 +135,46 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 
 ### 6.1 `gold.cliente_modelo`
 
-- **Granularidad:** una fila por cliente. Se mantiene el nivel cliente porque es el de la variable objetivo y el de
-  `funnel_cliente`; agregar más perdería las variables de origen y contacto.
+- **Granularidad:** una fila por cliente. Es el nivel de la variable objetivo y de `funnel_cliente`; agregar más
+  perdería las variables de origen y contacto.
 - **Clave:** `cliente_id` (PK y FK a `silver.funnel_cliente`). Filas esperadas: 54.448.
-- **Qué cambia respecto a `funnel_cliente`:** las llamadas se recalculan **solo hasta la primera firma** (si no
-  firmó, todas). En silver cuentan también las posteriores a la firma, que en un modelo serían fuga de información.
+- **Punto de predicción.** El modelo se sitúa **7 días después del primer lead**: solo puede usar lo que se sabe en
+  ese momento. Por eso las métricas de contacto se calculan en una **ventana fija de 7 días** (y siempre antes de la
+  primera firma), igual para todos los clientes. Contar «todas las llamadas hasta la firma» sería fuga: quien firma
+  pronto acumula pocas llamadas y quien no firma, todas las de la extracción.
+- **Censura.** Con 11 semanas de datos, un cliente que entró hace pocos días aún no ha podido firmar. La variable
+  objetivo es `firmo_30d` (firma en los 30 días siguientes al primer lead) y solo es fiable cuando
+  `observacion_completa` es verdadero (al menos 30 días observados). Los clientes sin observación completa se quedan
+  en la tabla, pero no se usan para entrenar ni para calcular tasas.
+- Los **7 y 30 días son una propuesta**: se fijarán con el equipo a partir de la distribución de `dias_hasta_firma`.
 
-| Campo | Significado | Tipo | Nulos | Origen / fórmula |
-|---|---|---|---|---|
-| `cliente_id` | Identificador anónimo del cliente | texto | no | `silver.funnel_cliente.cliente_id` |
-| `f_primer_lead` | Fecha del primer lead (desplazada, no real) | timestamp | no | `silver.funnel_cliente` |
-| `hora_local`, `dia_semana` | Hora (0–23) y día ISO (1 = lunes) del primer lead; reales | entero | no | `silver.funnel_cliente` |
-| `fuente_id`, `familia_fuente`, `grupo_fuente`, `subgrupo_fuente`, `canal` | Origen del primer lead | texto | sí | `silver.funnel_cliente` |
-| `n_leads` | Veces que entró como lead (≥ 1) | entero | no | `silver.funnel_cliente.n_leads` (coincide con el recuento de `silver.leads`) |
-| `n_llamadas_hasta_firma` | Llamadas desde el primer lead hasta la primera firma | entero | no | `count(*)` de `silver.llamadas` con `inicio >= f_primer_lead` y `inicio <= f_primera_firma` (o sin tope si no firmó) |
-| `n_salientes_hasta_firma`, `n_contestadas_hasta_firma` | Las salientes y las contestadas (`answered` o `done`) de las anteriores | entero | no | ídem, filtrando `sentido` / `resultado` |
-| `seg_conversacion_hasta_firma` | Segundos en llamadas contestadas | numérico | sí | `sum(duracion_seg)` de las contestadas |
-| `min_hasta_primera_llamada` | Minutos del primer lead a la primera llamada saliente | numérico | sí | diferencia entre `min(inicio)` saliente y `f_primer_lead` |
-| `min_hasta_primer_contacto` | Minutos hasta la primera llamada contestada | numérico | sí | ídem con contestadas |
-| `n_oportunidades`, `tiene_oportunidad` | Oportunidades abiertas y si hay alguna | entero / bool | no | `count(*)` de `silver.oportunidades` por cliente |
-| `preventa_ganada`, `venta_ganada` | Superó la preventa / la venta | bool | sí | `silver.funnel_cliente` |
-| `deuda_total`, `n_acreedores`, `deuda_tarjetas`, `deuda_microcreditos`, `tiene_deuda_publica` | Deuda declarada (importes transformados; tope 100.000 y 8 acreedores) | numérico / bool | **sí**: solo ~4.700 clientes la tienen | `silver.funnel_cliente` |
-| `firmo` | **Variable objetivo**: tiene al menos un contrato firmado | bool | no | `bool_or(firmado)` de `silver.contratos` por cliente; `false` si no hay contratos |
-| `producto` | Producto del primer contrato firmado (`lso`, `programa`, `reclamacion`) | texto | sí (si no firmó) | contrato con menor `f_primera_firma` |
-| `dias_hasta_firma` | Días del primer lead a la primera firma | numérico | sí | `f_primera_firma − f_primer_lead`; **nulo si es negativo** (81 contratos con firma anterior al lead) |
+**Momento de disponibilidad.** Cada campo lleva cuándo se conoce. Los de *resultado* son consecuencia de firmar
+(o de no hacerlo) y **nunca** deben entrar como predictores.
+
+| Campo | Significado | Tipo | Nulos | Disponible | Origen / fórmula |
+|---|---|---|---|---|---|
+| `cliente_id` | Identificador anónimo del cliente | texto | no | — | `silver.funnel_cliente.cliente_id` |
+| `f_primer_lead` | Fecha del primer lead (desplazada, no real) | timestamp | no | — | `silver.funnel_cliente` |
+| `dias_observados` | Días entre el primer lead y el final de la extracción | entero | no | — | `fin_extraccion − f_primer_lead`, con `fin_extraccion = max(silver.leads.fecha)` |
+| `observacion_completa` | Hay al menos 30 días observados: `firmo_30d` es fiable | bool | no | — | `dias_observados >= 30` |
+| `hora_local`, `dia_semana` | Hora (0–23) y día ISO (1 = lunes) del primer lead; reales | entero | no | al entrar | `silver.funnel_cliente` |
+| `fuente_id`, `familia_fuente`, `grupo_fuente`, `subgrupo_fuente`, `canal` | Origen del primer lead | texto | sí | al entrar | `silver.funnel_cliente` |
+| `n_leads_7d` | Entradas como lead en la ventana (≥ 1) | entero | no | 7 días | `count(*)` de `silver.leads` con `fecha < f_primer_lead + 7 días` |
+| `n_llamadas_7d`, `n_salientes_7d`, `n_contestadas_7d` | Llamadas, salientes y contestadas (`answered` o `done`) en la ventana | entero | no (0 si no hay) | 7 días | `count(*)` de `silver.llamadas` con `inicio` entre `f_primer_lead` y el primero de `f_primer_lead + 7 días` o `f_primera_firma` |
+| `seg_conversacion_7d` | Segundos en llamadas contestadas en la ventana | numérico | no (0) | 7 días | `sum(duracion_seg)` de esas contestadas |
+| `min_hasta_primera_llamada` | Minutos del primer lead a la primera llamada saliente | numérico | sí: nulo si no la hubo en la ventana | 7 días | `min(inicio) − f_primer_lead` (≤ 10.080 min) |
+| `min_hasta_primer_contacto` | Minutos hasta la primera llamada contestada | numérico | sí, ídem | 7 días | ídem con contestadas |
+| `tiene_oportunidad` | Llegó a oportunidad | bool | no | tras oportunidad | existe alguna fila en `silver.oportunidades` |
+| `deuda_total`, `n_acreedores`, `deuda_tarjetas`, `deuda_microcreditos`, `tiene_deuda_publica` | Deuda declarada (importes transformados; tope 100.000 y 8 acreedores) | numérico / bool | **sí**: solo ~4.700 clientes | tras oportunidad | `silver.funnel_cliente` |
+| **`firmo_30d`** | **Variable objetivo**: primera firma en los 30 días siguientes al primer lead | bool | no | resultado | `dias_hasta_firma <= 30` |
+| `firmo` | Ha firmado alguna vez en la extracción (definición de negocio de `funnel_cliente`) | bool | no | resultado | `bool_or(firmado)` de `silver.contratos` por cliente; `false` si no hay contratos |
+| `dias_hasta_firma` | Días del primer lead a la primera firma | entero | sí | resultado | `f_primera_firma − f_primer_lead`; **nulo si es negativo** (81 contratos con firma anterior al lead) |
+| `producto` | Producto del primer contrato firmado | texto | sí (si no firmó) | resultado | contrato con menor `f_primera_firma` |
+| `preventa_ganada`, `venta_ganada` | Superó la preventa / la venta | bool | sí | resultado | `silver.funnel_cliente` |
+| `n_oportunidades` | Oportunidades abiertas en toda la extracción | entero | no | resultado | `count(*)` de `silver.oportunidades` por cliente |
+
+Los campos *tras oportunidad* sirven para un segundo modelo que puntúe al cliente cuando ya tiene oportunidad
+(~4.700 con deuda detallada), no para puntuar el lead al entrar.
 
 ### 6.2 `gold.conversion_fuente`
 
@@ -163,14 +182,18 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
   negocio compara fuentes; el detalle por cliente ya está en `cliente_modelo`.
 - **Clave:** esas cuatro columnas. Los nulos se sustituyen por `'sin_subgrupo'` o `'desconocido'` al generarla, porque
   una clave no puede ser nula.
+- **Tasas sin censura:** se calculan solo sobre los clientes con `observacion_completa`; si no, las fuentes con
+  clientes recientes parecerían convertir menos.
 
 | Campo | Significado | Tipo | Origen / fórmula |
 |---|---|---|---|
 | `grupo_fuente`, `subgrupo_fuente`, `familia_fuente`, `canal` | Origen del cliente | texto | `gold.cliente_modelo` |
-| `clientes` | Clientes de ese origen | entero | `count(*)` |
-| `clientes_con_oportunidad` | Los que llegaron a oportunidad | entero | `count(*) filter (where tiene_oportunidad)` |
-| `clientes_firmaron` | Los que firmaron | entero | `count(*) filter (where firmo)` |
-| `tasa_oportunidad`, `tasa_firma` | Proporción (0–1) sobre `clientes` | numérico | cociente de las anteriores |
+| `clientes` | Todos los clientes de ese origen | entero | `count(*)` |
+| `clientes_evaluables` | Los que tienen observación completa | entero | `count(*) filter (where observacion_completa)` |
+| `clientes_con_oportunidad` | Evaluables que llegaron a oportunidad | entero | `count(*) filter (where observacion_completa and tiene_oportunidad)` |
+| `clientes_firmaron_30d` | Evaluables que firmaron en 30 días | entero | `count(*) filter (where observacion_completa and firmo_30d)` |
+| `tasa_oportunidad`, `tasa_firma_30d` | Proporción (0–1) sobre `clientes_evaluables`; nula si es 0 | numérico | cociente |
+| `muestra_pequena` | Menos de 100 evaluables: la tasa no es fiable | bool | `clientes_evaluables < 100` |
 
 ### 6.3 `gold.llamadas_hora_dia`
 
@@ -186,8 +209,9 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 | `contestadas` | Llamadas con resultado `answered` o `done` | entero | `count(*) filter (where resultado in ('answered','done'))` |
 | `tasa_contacto` | `contestadas / llamadas` (0–1) | numérico | cociente |
 | `seg_conversacion` | Segundos totales en llamadas contestadas | numérico | `sum(duracion_seg)` de las contestadas |
+| `muestra_pequena` | Menos de 100 llamadas en la franja: la tasa no es fiable | bool | `llamadas < 100` |
 
-> **Condición para quien consuma esta tabla:** `done` solo aparece en entrantes, así que la tasa de contacto de
+> **Condiciones para quien consuma esta tabla:** incluye las llamadas de clientes que nunca fueron lead. `done` solo aparece en entrantes, así que la tasa de contacto de
 > las entrantes es 100 % por construcción. Las comparaciones de contacto deben hacerse sobre `sentido = 'saliente'`.
 
 ## 7. Tipos de datos y restricciones
@@ -207,7 +231,8 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 | `FOREIGN KEY` | `leads → funnel_cliente`; `gold.cliente_modelo → funnel_cliente` | Solo donde silver garantiza que no hay huérfanos (§3). |
 | `UNIQUE` | `leads (cliente_id, fecha)` | Un solo lead por cliente y fecha, la regla de limpieza de silver. |
 | `NOT NULL` | Claves, `firmo`, `n_leads`, recuentos de gold | Campos sin los que la fila no tiene sentido. |
-| `CHECK` | Gold: `hora_local` 0–23, `dia_semana` 1–7, tasas 0–1, recuentos ≥ 0, `contestadas ≤ llamadas` | Rechaza valores imposibles al generar gold. |
+| `CHECK` de rango | Gold: `hora_local` 0–23, `dia_semana` 1–7, tasas 0–1, recuentos ≥ 0, `producto` en su catálogo | Rechaza valores imposibles al generar gold. |
+| `CHECK` entre columnas | Gold: `contestadas ≤ llamadas`; `firmo_30d` implica `firmo`; `tiene_oportunidad` ⇔ `n_oportunidades > 0`; `dias_hasta_firma` solo si firmó | Rechaza filas internamente incoherentes. Probadas: los 7 casos imposibles de prueba se rechazan. |
 | `DEFAULT` | `subgrupo_fuente = 'sin_subgrupo'` | La clave de `conversion_fuente` no admite nulos. |
 
 ## 8. Decisiones de diseño y normalización
@@ -218,6 +243,8 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 - **Gold se desnormaliza a propósito.** `cliente_modelo` repite los atributos de origen en cada cliente y trae ya
   calculadas las agregaciones de llamadas y contratos, porque el modelo y el análisis necesitan una tabla plana y
   evitar uniones repetidas (que son la fuente de filas duplicadas).
+- **Ventana fija y horizonte fijo en `cliente_modelo`.** Es la decisión que más condiciona el modelo: evita la fuga
+  de información y la censura (§6.1). A cambio, se pierde lo que ocurre después del día 7 como predictor.
 - **Tres tablas gold, no una ni más.** Hay tres usos con tres granularidades distintas (cliente, origen, franja
   horaria); meterlas en una sola obligaría a repetir filas o a mezclar niveles. No se crean más por rutina.
 - **No se separa `fuentes` como dimensión.** `grupo_fuente`, `familia_fuente` y `subgrupo_fuente` se repiten por
@@ -239,9 +266,25 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 - **Importes y fechas:** importes multiplicados por un factor desconocido y fechas desplazadas; se interpretan
   ratios, porcentajes y duraciones, no euros ni fechas de calendario.
 
-## 10. Pendiente de validar
+## 10. Limitaciones conocidas
 
-- Que las fechas de `llamadas` y de `leads` estén desplazadas de forma coherente, para que "llamadas hasta la
-  firma" tenga sentido. Se comprobará recalculando `min_hasta_primera_llamada` y comparándolo con silver.
-- Tipo exacto de `es_nueva` y `penalizacion` en los CSV (en el script son texto).
-- Qué fila vale en los `deuda_id` repetidos (decisión de equipo antes de unir deudas con liquidaciones).
+| Limitación | Efecto | Cómo se mitiga |
+|---|---|---|
+| Fechas desplazadas por la anonimización | Si `llamadas.inicio` y `funnel_cliente.f_primer_lead` no se desplazaron igual, las métricas de la ventana de 7 días son erróneas | Comprobar antes de usar gold (§11) |
+| Solo 11 semanas | Sin estacionalidad; con horizonte de 30 días, solo los clientes de las ~7 primeras semanas son evaluables | `observacion_completa` y tasas sobre evaluables |
+| Deuda tomada de `funnel_cliente`, no del detalle | No se puede reconstruir en SQL ni auditar la regla de «oportunidad más completa» | Pendiente de decidir qué fila vale en los `deuda_id` repetidos |
+| Silver sin claves foráneas en 6 de 8 tablas | Una unión mal hecha (p. ej. `deudas` con `liquidaciones` por `deuda_id`) multiplica filas sin error | Documentado en §5; las uniones de gold agregan antes de unir |
+| Sin cobros, liquidaciones ni agentes en gold | No se analizan bajas, coste por canal ni rendimiento por agente | Fuera del alcance de esta actividad (§8) |
+| Columnas y tipos de silver deducidos del notebook 05 | El script puede no coincidir con los CSV reales | Comparar con las cabeceras al generar silver (§11) |
+| `CHECK` estrictos en gold | Un valor fuera de rango en silver detiene la generación | Preferible a cargar datos incoherentes: el error señala el problema |
+
+## 11. Pendiente de validar
+
+- **Desplazamiento de fechas:** recalcular el tiempo hasta la primera llamada con `llamadas.inicio` y compararlo con
+  `funnel_cliente.min_hasta_primera_llamada`, que se calculó en origen con las fechas reales. Si no coinciden, la
+  ventana de 7 días no es válida.
+- **Ventana y horizonte:** fijar los 7 y 30 días con la distribución de `dias_hasta_firma`.
+- **Huérfanos de `deudas.opp_id`:** contar cuántas deudas no tienen oportunidad; si son 0, se puede declarar la FK.
+- **Columnas de silver:** comparar las cabeceras de `data/silver/*.csv` con `01_crear_tablas.sql`; tipo exacto de
+  `es_nueva` y `penalizacion` (en el script son texto).
+- **Deudas repetidas:** qué fila vale en los `deuda_id` repetidos (decisión de equipo).
