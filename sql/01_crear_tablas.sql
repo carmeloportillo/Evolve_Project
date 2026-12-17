@@ -4,6 +4,7 @@
 -- y `gold` (salida, la rellena el script de generación de gold).
 --
 -- Orden de ejecución:   01_crear_tablas.sql -> carga de silver -> generación de gold -> validación
+-- Dónde vive gold: pendiente de #64. Propuesta: base PostgreSQL local (el profesor debe poder inspeccionarla).
 -- Crear la base (una vez):  createdb evolve_gold        (o desde pgAdmin)
 -- Ejecutar:                 psql -d evolve_gold -f sql/01_crear_tablas.sql
 --
@@ -223,7 +224,8 @@ CREATE INDEX ix_llamadas_cliente      ON silver.llamadas (cliente_id, inicio);
 -- GOLD (tres tablas, tres granularidades; las rellena el script de generación de gold)
 -- Parámetros de diseño (docs/modelo_datos.md §6.1), a confirmar con el equipo:
 --   ventana de contacto = 7 días desde el primer lead (las métricas de llamadas solo miran ese periodo)
---   horizonte de firma  = 30 días desde el primer lead (variable objetivo firmo_30d)
+--   horizonte de firma  = 30 días desde el primer lead (firmo_30d)
+--   indicador objetivo  = pendiente de #67 (firmado frente a firmado y pagado; #67 añade su columna)
 -- ---------------------------------------------------------------------
 
 -- Una fila por cliente. Base del análisis estadístico y del modelo de probabilidad de firma.

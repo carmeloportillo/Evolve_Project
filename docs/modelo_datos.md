@@ -1,13 +1,17 @@
 # Modelo de datos (Actividad 2 · SQL)
 
 Diseño de la base de datos del proyecto: entrada **silver**, salida **gold** y cómo se relacionan.
-Los scripts están en [`sql/`](../sql/). Este documento es el contrato de datos para Estadística, Machine
-Learning y el producto (cuadro de mando). Estado: **diseño propuesto, pendiente de validar con el equipo**.
+Los scripts están en [`sql/`](../sql/). Este documento recoge el diseño del modelo (#63). El diccionario y el
+contrato de datos de gold los completa #65 a partir de la §6; la carga y la generación de gold (#64) parten de
+`sql/01_crear_tablas.sql`. Estado: **diseño propuesto, pendiente de validar con el equipo**.
 
 ## 1. Motor y esquemas
 
-- **Motor:** PostgreSQL, en local. Las tablas de Supabase (`evolve_anon`) son de solo lectura: se consultan con el
-  usuario personal para generar silver y el resultado se trabaja en una base propia (`evolve_gold`).
+- **Motor:** PostgreSQL. Las tablas de Supabase (`evolve_anon`) son de solo lectura, así que gold necesita un sitio
+  con escritura.
+- **Dónde vive gold: pendiente de #64.** Propuesta: una base PostgreSQL local (`evolve_gold`) creada con los scripts
+  de `sql/`. Condición: el profesor tiene que poder inspeccionar gold, así que la decisión final (esquema con
+  escritura en Supabase o base local con una vía de revisión) se acuerda con él.
 - **Esquema `silver`:** una tabla por fuente, ya limpia, cargada desde `data/silver/*.csv`.
 - **Esquema `gold`:** tablas materializadas para el análisis, creadas con SQL a partir de `silver`.
 - **Reconstrucción prevista:** `01_crear_tablas.sql` (este modelo) → carga de silver → generación de gold →
@@ -96,7 +100,7 @@ erDiagram
     CLIENTE_MODELO {
         text cliente_id PK, FK
         boolean observacion_completa
-        boolean firmo_30d "objetivo"
+        boolean firmo_30d "propuesto, #67"
     }
     CONVERSION_FUENTE {
         text grupo_fuente PK
@@ -142,10 +146,13 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
   ese momento. Por eso las métricas de contacto se calculan en una **ventana fija de 7 días** (y siempre antes de la
   primera firma), igual para todos los clientes. Contar «todas las llamadas hasta la firma» sería fuga: quien firma
   pronto acumula pocas llamadas y quien no firma, todas las de la extracción.
-- **Censura.** Con 11 semanas de datos, un cliente que entró hace pocos días aún no ha podido firmar. La variable
-  objetivo es `firmo_30d` (firma en los 30 días siguientes al primer lead) y solo es fiable cuando
-  `observacion_completa` es verdadero (al menos 30 días observados). Los clientes sin observación completa se quedan
-  en la tabla, pero no se usan para entrenar ni para calcular tasas.
+- **Censura.** Con 11 semanas de datos, un cliente que entró hace pocos días aún no ha podido firmar. Por eso se
+  propone un horizonte de 30 días (`firmo_30d`), fiable solo cuando `observacion_completa` es verdadero (al menos
+  30 días observados). Los clientes sin observación completa se quedan en la tabla, pero no se usan para entrenar
+  ni para calcular tasas.
+- **Indicador objetivo: pendiente de #67** (firmado frente a firmado y pagado). Gold llevará las dos columnas, `firmo`
+  y la de firmado y pagado, que añade #67. `firmo_30d` es una propuesta de horizonte que se aplicará al indicador que
+  se elija.
 - Los **7 y 30 días son una propuesta**: se fijarán con el equipo a partir de la distribución de `dias_hasta_firma`.
 
 **Momento de disponibilidad.** Cada campo lleva cuándo se conoce. Los de *resultado* son consecuencia de firmar
@@ -166,7 +173,7 @@ Al generar gold hay que contar las filas antes y después de cada unión: `clien
 | `min_hasta_primer_contacto` | Minutos hasta la primera llamada contestada | numérico | sí, ídem | 7 días | ídem con contestadas |
 | `tiene_oportunidad` | Llegó a oportunidad | bool | no | tras oportunidad | existe alguna fila en `silver.oportunidades` |
 | `deuda_total`, `n_acreedores`, `deuda_tarjetas`, `deuda_microcreditos`, `tiene_deuda_publica` | Deuda declarada (importes transformados; tope 100.000 y 8 acreedores) | numérico / bool | **sí**: solo ~4.700 clientes | tras oportunidad | `silver.funnel_cliente` |
-| **`firmo_30d`** | **Variable objetivo**: primera firma en los 30 días siguientes al primer lead | bool | no | resultado | `dias_hasta_firma <= 30` |
+| `firmo_30d` | Indicador propuesto (objetivo pendiente de #67): primera firma en los 30 días siguientes al primer lead | bool | no | resultado | `dias_hasta_firma <= 30` |
 | `firmo` | Ha firmado alguna vez en la extracción (definición de negocio de `funnel_cliente`) | bool | no | resultado | `bool_or(firmado)` de `silver.contratos` por cliente; `false` si no hay contratos |
 | `dias_hasta_firma` | Días del primer lead a la primera firma | entero | sí | resultado | `f_primera_firma − f_primer_lead`; **nulo si es negativo** (81 contratos con firma anterior al lead) |
 | `producto` | Producto del primer contrato firmado | texto | sí (si no firmó) | resultado | contrato con menor `f_primera_firma` |
@@ -283,6 +290,9 @@ Los campos *tras oportunidad* sirven para un segundo modelo que puntúe al clien
 - **Desplazamiento de fechas:** recalcular el tiempo hasta la primera llamada con `llamadas.inicio` y compararlo con
   `funnel_cliente.min_hasta_primera_llamada`, que se calculó en origen con las fechas reales. Si no coinciden, la
   ventana de 7 días no es válida.
+- **Dónde vive gold (#64):** local o esquema con escritura en Supabase, de forma que el profesor pueda inspeccionarlo.
+- **Indicador objetivo (#67):** firmado frente a firmado y pagado. Gold llevará las dos columnas; el horizonte de
+  30 días se aplicará al que se elija.
 - **Ventana y horizonte:** fijar los 7 y 30 días con la distribución de `dias_hasta_firma`.
 - **Huérfanos de `deudas.opp_id`:** contar cuántas deudas no tienen oportunidad; si son 0, se puede declarar la FK.
 - **Columnas de silver:** comparar las cabeceras de `data/silver/*.csv` con `01_crear_tablas.sql`; tipo exacto de
