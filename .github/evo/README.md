@@ -22,6 +22,8 @@ entregas a mano.
 
 `#general-evolve` solo recibe información general: ni nombres ni pendientes.
 
+Ejemplo de cada mensaje: [PLANTILLAS.md](PLANTILLAS.md).
+
 ### Revisor automático
 
 Evo elige a la persona con menos revisiones pendientes, nunca al autor del PR (en caso de empate, rota).
