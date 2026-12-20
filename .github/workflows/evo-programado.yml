@@ -1,0 +1,34 @@
+name: Evo · avisos programados
+
+on:
+  schedule:
+    - cron: "0 8 * * 1-5" # 9:00 en Madrid (horario de invierno)
+  workflow_dispatch:
+    inputs:
+      forzar:
+        description: "Qué enviar ahora"
+        type: choice
+        options: [parte, semanal, recordatorio, revisiones]
+        default: parte
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/evo
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Enviar a Slack
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
+          EVO_FORZAR: ${{ inputs.forzar }}
+        run: python .github/evo/evo.py programado
