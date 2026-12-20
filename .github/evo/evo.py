@@ -25,6 +25,7 @@ MADRID = ZoneInfo("Europe/Madrid")
 REPO = os.environ.get("GITHUB_REPOSITORY", CONFIG["repo"])
 WEB = f"https://github.com/{REPO}"
 DRY_RUN = "--dry-run" in sys.argv
+CRON_REVISIONES = "15 */2 * * *"  # el mismo que en evo-programado.yml
 DIAS_SEMANA = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
 
 
@@ -173,13 +174,15 @@ def abiertos_por_persona(m):
 # ---------------------------------------------------------------- eventos
 
 
-def elegir_revisor(pr):
+def elegir_revisor(pr, excluir=()):
     """Revisor automático: la persona del equipo con menos revisiones pendientes.
 
-    Nunca el autor. Si hay empate, rota según el número del PR.
+    Nunca el autor ni nadie de `excluir`. Si hay empate, rota según el número del PR.
     """
     autor = pr["user"]["login"]
-    candidatos = sorted(login for login in CONFIG["personas"] if login != autor)
+    candidatos = sorted(
+        login for login in CONFIG["personas"] if login != autor and login not in excluir
+    )
     if not candidatos:
         return None
     carga = {login: 0 for login in candidatos}
@@ -202,12 +205,83 @@ def pedir_revision(pr, login):
     gh(f"pulls/{pr['number']}/requested_reviewers", "POST", {"reviewers": [login]})
 
 
-def avisar_revisor(pr, login):
+PIDE_COMENTARIO = "💬 Deja en el PR un comentario con lo que has revisado: no basta con aprobar."
+
+
+def avisar_revisor(pr, login, reasignado=False):
     if persona(login).get("slack"):
+        horas = CONFIG.get("horas_reasignar", 36)
         slack(persona(login)["slack"], bloques(
             f"🔍 *Te toca revisar* {enlace_titulo(pr)}",
             f"👤 De {nombre(pr['user']['login'])} · {ficheros(pr.get('changed_files'))}",
+            reasignado and "🔁 Te llega porque nadie lo revisó a tiempo",
+            f"⏱️ Tienes {horas} h. Si no, pasa a otra persona.",
+            PIDE_COMENTARIO,
         ))
+
+
+def duenos_revision(pr):
+    """Quien tiene pedida la revisión y quien ya revisó (aunque pidiera cambios)."""
+    duenos = {r["login"] for r in pr["requested_reviewers"]}
+    for rev in gh_todo(f"pulls/{pr['number']}/reviews"):
+        login = rev["user"]["login"]
+        if login != pr["user"]["login"] and not es_bot(login):
+            duenos.add(login)
+    return sorted(duenos)
+
+
+def reactivar_plazo(pr):
+    """Tras pedir cambios, GitHub quita la revisión pedida y el plazo queda parado.
+
+    Cuando el autor sube commits, se vuelve a pedir la revisión a quien pidió
+    cambios: GitHub registra la nueva petición y las 36 h empiezan de nuevo.
+    """
+    ultimo = {}
+    for rev in gh_todo(f"pulls/{pr['number']}/reviews"):
+        if rev["state"] in ("APPROVED", "CHANGES_REQUESTED", "DISMISSED"):
+            ultimo[rev["user"]["login"]] = rev["state"]
+    pedidos = {r["login"] for r in pr["requested_reviewers"]}
+    for login, estado in ultimo.items():
+        if estado == "CHANGES_REQUESTED" and login not in pedidos:
+            pedir_revision(pr, login)
+
+
+def avisar_commits(ev, pr):
+    """Nuevos commits en un PR: reactiva el plazo y avisa a quien lo revisa."""
+    reactivar_plazo(pr)
+    try:
+        n = gh(f"compare/{ev['before']}...{ev['after']}")["total_commits"]
+        que = f"{n} commit{'' if n == 1 else 's'} nuevo{'' if n == 1 else 's'}"
+    except Exception:  # p. ej. tras un force-push
+        que = "cambios nuevos"
+    for login in duenos_revision(pr):
+        if persona(login).get("slack"):
+            slack(persona(login)["slack"], bloques(
+                f"🔄 *{enlace_titulo(pr)} tiene {que}*",
+                f"👤 De {nombre(pr['user']['login'])} · échale otro vistazo",
+                f"⏱️ Tienes {CONFIG.get('horas_reasignar', 36)} h desde ahora.",
+            ))
+
+
+def aprobado_sin_comentar(pr, rev):
+    if (rev.get("body") or "").strip():
+        return False
+    return not gh(f"pulls/{pr['number']}/reviews/{rev['id']}/comments")
+
+
+def pedir_comentario(pr, revisor):
+    if persona(revisor).get("slack"):
+        slack(persona(revisor)["slack"], bloques(
+            f"🙏 *Has aprobado {enlace_titulo(pr)} sin comentar*",
+            "💬 Añade en el PR qué has revisado y qué te parece: así el equipo sabe qué se ha comprobado.",
+        ))
+    if DRY_RUN:
+        print(f"(dry-run) GitHub: comentario en #{pr['number']} para {revisor}")
+        return
+    gh(f"issues/{pr['number']}/comments", "POST", {"body": (
+        f"🦉 @{revisor}, gracias por aprobar. ¿Puedes dejar aquí un comentario con lo que "
+        "has revisado y lo que te parece? Así queda constancia de qué se ha comprobado."
+    )})
 
 
 def evento():
@@ -221,6 +295,8 @@ def evento():
         autor = pr["user"]["login"]
         if es_bot(autor):
             return
+        if accion == "synchronize" and not pr["draft"]:
+            avisar_commits(ev, pr)
         if accion == "review_requested" and "requested_reviewer" in ev and not pr["draft"]:
             # Petición hecha a mano por alguien del equipo.
             avisar_revisor(pr, ev["requested_reviewer"]["login"])
@@ -255,6 +331,8 @@ def evento():
             slack(canal_de(pr),
                   f"✏️ {mencion(autor)} {nombre(revisor)} pide cambios en "
                   f"{enlace_titulo(pr)}")
+        if rev["state"] == "approved" and not es_bot(revisor) and aprobado_sin_comentar(pr, rev):
+            pedir_comentario(pr, revisor)
 
     elif nombre_ev == "issues" and accion == "assigned":
         issue, quien = ev["issue"], ev["assignee"]["login"]
@@ -408,37 +486,91 @@ def recordatorio(ahora):
     slack(canal_hito(m), texto)
 
 
-def revisiones_atrasadas(ahora):
-    """Un mensaje privado por persona con las revisiones que llevan más de N días."""
-    limite = ahora - timedelta(days=CONFIG.get("recordar_revision_dias", 2))
-    pend = {}
-    for p in gh_todo("pulls", state="open"):
-        if p["draft"] or es_bot(p["user"]["login"]):
+def momento(valor):
+    return datetime.fromisoformat(valor.replace("Z", "+00:00"))
+
+
+def revisiones(ahora):
+    """Aviso a las N h de pedir la revisión y reasignación a las M h si sigue sin hacer.
+
+    Se lanza cada 2 h, así que el aviso cae una sola vez en su ventana de 2 h.
+    """
+    aviso = timedelta(hours=CONFIG.get("horas_aviso_revision", 24))
+    limite = timedelta(hours=CONFIG.get("horas_reasignar", 36))
+    for pr in gh_todo("pulls", state="open"):
+        if pr["draft"] or es_bot(pr["user"]["login"]) or not pr["requested_reviewers"]:
             continue
-        creado = datetime.fromisoformat(p["created_at"].replace("Z", "+00:00"))
-        if creado > limite:
-            continue
-        for r in p["requested_reviewers"]:
-            pend.setdefault(r["login"], []).append((p, (ahora - creado).days))
-    for login, prs in pend.items():
-        sid = persona(login).get("slack")
-        if not sid:
-            continue
-        lineas = "\n".join(f"• {enlace_titulo(p)} · {d} días" for p, d in prs)
-        slack(sid, bloques(f"⏰ *Tienes {len(prs)} PR esperando tu revisión*", lineas))
+        pedidas = {}  # login -> última vez que se le pidió la revisión
+        for e in gh_todo(f"issues/{pr['number']}/timeline"):
+            if e.get("event") == "review_requested" and e.get("requested_reviewer"):
+                pedidas[e["requested_reviewer"]["login"]] = momento(e["created_at"])
+        atrasados = []
+        for r in pr["requested_reviewers"]:
+            login = r["login"]
+            if login not in pedidas:
+                continue
+            espera = ahora - pedidas[login]
+            if espera >= limite:
+                atrasados.append(login)
+            elif aviso <= espera < aviso + timedelta(hours=2) and persona(login).get("slack"):
+                quedan = round((limite - espera).total_seconds() / 3600)
+                slack(persona(login)["slack"], bloques(
+                    f"⏰ *Sigue pendiente tu revisión de* {enlace_titulo(pr)}",
+                    f"⏱️ En {quedan} h pasará a otra persona.",
+                    PIDE_COMENTARIO,
+                ))
+        if atrasados:
+            reasignar(gh(f"pulls/{pr['number']}"), atrasados, excluir=set(pedidas))
+
+
+def reasignar(pr, atrasados, excluir):
+    """Quita la revisión a quien no la hizo a tiempo y, si no queda nadie, pide otra.
+
+    Un PR lleva un solo revisor: si había varios pedidos y ninguno revisó, pasa a una
+    única persona nueva.
+    """
+    quedan = [r["login"] for r in pr["requested_reviewers"] if r["login"] not in atrasados]
+    nuevo = None
+    if not quedan:
+        # Si ya se pidió a todo el equipo, vale cualquiera menos el autor.
+        nuevo = elegir_revisor(pr, excluir=set(excluir)) or elegir_revisor(pr)
+    # Si le vuelve a tocar a uno de ellos, se le quita y se le pide otra vez: así
+    # GitHub registra la nueva petición y el plazo vuelve a empezar.
+    avisados = [a for a in atrasados if a != nuevo]
+    if DRY_RUN:
+        print(f"(dry-run) GitHub: #{pr['number']} quita {atrasados} y pide {nuevo}")
+    else:
+        gh(f"pulls/{pr['number']}/requested_reviewers", "DELETE",
+           {"reviewers": atrasados})
+        if nuevo:
+            gh(f"pulls/{pr['number']}/requested_reviewers", "POST", {"reviewers": [nuevo]})
+    destino = nombre(nuevo) if nuevo else " y ".join(nombre(q) for q in quedan) or "nadie"
+    horas = CONFIG.get("horas_reasignar", 36)
+    for login in avisados:
+        if persona(login).get("slack"):
+            slack(persona(login)["slack"], bloques(
+                f"🔁 *Tu revisión de* {enlace_titulo(pr)} *pasa a {destino}*",
+                f"⌛ Llevaba más de {horas} h sin revisar.",
+            ))
+    if nuevo:
+        avisar_revisor(pr, nuevo, reasignado=bool(avisados))
+        slack(canal_de(pr), f"🔁 {enlace_titulo(pr)} pasa a {mencion(nuevo)} · "
+                            f"sin revisar en {horas} h")
 
 
 def programado():
     ahora = datetime.now(MADRID)
     forzar = os.environ.get("EVO_FORZAR", "")
+    if os.environ.get("EVO_CRON") == CRON_REVISIONES:
+        forzar = "revisiones"
     if forzar == "parte" or (not forzar and 1 <= ahora.weekday() <= 4):
         parte_diario(ahora)
     if forzar == "semanal" or (not forzar and ahora.weekday() == 0):
         resumen_semanal(ahora)
     if forzar in ("", "recordatorio"):
         recordatorio(ahora)
-    if forzar in ("", "revisiones"):
-        revisiones_atrasadas(ahora)
+    if forzar == "revisiones":
+        revisiones(datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":

@@ -40,5 +40,6 @@
     1,
     0
   ],
-  "recordar_revision_dias": 2
+  "horas_aviso_revision": 24,
+  "horas_reasignar": 36
 }
