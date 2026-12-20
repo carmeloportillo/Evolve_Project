@@ -41,5 +41,7 @@
     0
   ],
   "horas_aviso_revision": 24,
-  "horas_reasignar": 36
+  "horas_reasignar": 36,
+  "peso_retraso": 1,
+  "dias_retrasos": 30
 }

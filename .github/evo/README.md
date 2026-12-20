@@ -26,7 +26,9 @@ Ejemplo de cada mensaje: [PLANTILLAS.md](PLANTILLAS.md).
 
 ### Revisor automático
 
-Evo elige a la persona con menos revisiones pendientes, nunca al autor del PR (en caso de empate, rota).
+Evo elige a la persona con menos carga, nunca al autor del PR (en caso de empate, rota). La carga son
+sus revisiones pendientes más las que Evo le ha quitado en los últimos 30 días por no hacerlas a tiempo:
+quien se retrasa sigue en el reparto, pero le toca menos (`peso_retraso` y `dias_retrasos` en `config.json`).
 Se mantiene la regla de `main`: hace falta 1 aprobación para fusionar.
 
 Cada PR lleva un solo revisor. Si a las 36 h no ha revisado, Evo le quita la revisión y se la pide a

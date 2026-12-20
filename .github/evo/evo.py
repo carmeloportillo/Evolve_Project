@@ -175,9 +175,10 @@ def abiertos_por_persona(m):
 
 
 def elegir_revisor(pr, excluir=()):
-    """Revisor automático: la persona del equipo con menos revisiones pendientes.
+    """Revisor automático: la persona del equipo con menos carga.
 
-    Nunca el autor ni nadie de `excluir`. Si hay empate, rota según el número del PR.
+    Carga = revisiones pendientes + retrasos recientes (ver `retrasos`). Nunca el
+    autor ni nadie de `excluir`. Si hay empate, rota según el número del PR.
     """
     autor = pr["user"]["login"]
     candidatos = sorted(
@@ -192,9 +193,36 @@ def elegir_revisor(pr, excluir=()):
         for r in otro["requested_reviewers"]:
             if r["login"] in carga:
                 carga[r["login"]] += 1
+    peso = CONFIG.get("peso_retraso", 1)
+    for login, n in retrasos().items():
+        if login in carga:
+            carga[login] += peso * n
     minimo = min(carga.values())
     empatados = [login for login in candidatos if carga[login] == minimo]
     return empatados[pr["number"] % len(empatados)]
+
+
+def retrasos():
+    """Revisiones que Evo ha quitado a cada persona por no hacerlas a tiempo.
+
+    Cuenta las de los últimos `dias_retrasos` días: quien acumula retrasos sigue
+    en el reparto, pero le toca menos.
+    """
+    desde = datetime.now(timezone.utc) - timedelta(days=CONFIG.get("dias_retrasos", 30))
+    n, pagina = {}, 1
+    while pagina <= 5:  # 500 eventos recientes bastan
+        lote = gh("issues/events", per_page=100, page=pagina)
+        for e in lote:
+            if datetime.fromisoformat(e["created_at"].replace("Z", "+00:00")) < desde:
+                return n
+            quien = (e.get("requested_reviewer") or {}).get("login")
+            if (e.get("event") == "review_request_removed" and quien
+                    and (e.get("actor") or {}).get("login") == "github-actions[bot]"):
+                n[quien] = n.get(quien, 0) + 1
+        if len(lote) < 100:
+            break
+        pagina += 1
+    return n
 
 
 def pedir_revision(pr, login):
