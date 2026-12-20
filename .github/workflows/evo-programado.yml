@@ -3,6 +3,7 @@ name: Evo · avisos programados
 on:
   schedule:
     - cron: "0 8 * * 1-5" # 9:00 en Madrid (horario de invierno)
+    - cron: "15 */2 * * *" # revisiones: aviso a las 24 h y reasignación a las 36 h
   workflow_dispatch:
     inputs:
       forzar:
@@ -14,7 +15,7 @@ on:
 permissions:
   contents: read
   issues: read
-  pull-requests: read
+  pull-requests: write # reasignar revisores
 
 jobs:
   avisar:
@@ -31,4 +32,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           SLACK_BOT_TOKEN: ${{ secrets.SLACK_BOT_TOKEN }}
           EVO_FORZAR: ${{ inputs.forzar }}
+          EVO_CRON: ${{ github.event.schedule }}
         run: python .github/evo/evo.py programado

@@ -2,7 +2,7 @@ name: Evo · avisos al momento
 
 on:
   pull_request:
-    types: [opened, ready_for_review, review_requested, closed]
+    types: [opened, ready_for_review, review_requested, synchronize, closed]
   pull_request_review:
     types: [submitted]
   issues:
@@ -12,7 +12,7 @@ on:
 
 permissions:
   contents: read
-  issues: read
+  issues: write # comentario cuando se aprueba sin comentar
   pull-requests: write
 
 jobs:
