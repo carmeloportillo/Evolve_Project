@@ -7,7 +7,7 @@ entregas a mano.
 
 | Cuándo | Qué envía | Dónde |
 |---|---|---|
-| Se abre un PR (o sale de borrador) | Elige un revisor, lo pide en GitHub y le avisa | DM al revisor + canal del hito |
+| Se abre un PR (o sale de borrador) | Le pone el hito del issue que cita, elige un revisor, lo pide en GitHub y le avisa | DM al revisor + canal del hito |
 | Se suben commits a un PR | Aviso de cambios nuevos y, si había pedido cambios, vuelve a pedirle la revisión | DM a quien lo revisa |
 | Se aprueba un PR sin comentar | Pide que deje un comentario con lo revisado | DM + comentario en el PR |
 | Piden cambios en un PR | Aviso al autor | DM al autor + canal del hito |

@@ -151,29 +151,47 @@ def canal_hito(m):
     return canales.get(m["title"] if m else "", canales["equipo_por_defecto"])
 
 
-def hito_de(item):
-    """Hito de un issue o PR. Un PR sin hito toma el del issue que cita.
+def hito_citado(item):
+    """Hito del issue que cita un PR, o None.
 
     Busca el issue en el título, la descripción («Refs #60», «Closes #60») y el
-    nombre de la rama (`fix/issue-60-...`). Si no encuentra ninguno, el hito actual.
+    nombre de la rama (`fix/issue-60-...`).
     """
-    if item.get("milestone"):
-        return item["milestone"]
-    if "head" in item or "pull_request" in item:
-        texto = f"{item.get('title') or ''} {item.get('body') or ''}"
-        numeros = re.findall(r"#(\d+)", texto)
-        rama = (item.get("head") or {}).get("ref", "")
-        numeros += re.findall(r"(?:issue|#)[-_/]?(\d+)", rama)
-        for n in dict.fromkeys(int(x) for x in numeros):
-            if n == item["number"]:
-                continue
-            try:
-                citado = gh(f"issues/{n}")
-            except Exception:
-                continue
-            if citado.get("milestone"):
-                return citado["milestone"]
-    return hito_actual()
+    if "head" not in item and "pull_request" not in item:
+        return None
+    texto = f"{item.get('title') or ''} {item.get('body') or ''}"
+    numeros = re.findall(r"#(\d+)", texto)
+    rama = (item.get("head") or {}).get("ref", "")
+    numeros += re.findall(r"(?:issue|#)[-_/]?(\d+)", rama)
+    for n in dict.fromkeys(int(x) for x in numeros):
+        if n == item["number"]:
+            continue
+        try:
+            citado = gh(f"issues/{n}")
+        except Exception:
+            continue
+        if citado.get("milestone"):
+            return citado["milestone"]
+    return None
+
+
+def hito_de(item):
+    """Hito de un issue o PR: el suyo, el del issue que cita o el hito actual."""
+    return item.get("milestone") or hito_citado(item) or hito_actual()
+
+
+def poner_hito(pr):
+    """Un PR sin hito recibe el del issue que cita."""
+    if pr.get("milestone"):
+        return
+    m = hito_citado(pr)
+    if not m:
+        return
+    if DRY_RUN:
+        print(f"(dry-run) GitHub: #{pr['number']} al hito {m['title']}")
+    else:
+        gh(f"issues/{pr['number']}", "PATCH", {"milestone": m["number"]})
+    pr["milestone"] = m
 
 
 def canal_de(item):
@@ -359,6 +377,7 @@ def evento():
             avisar_revisor(pr, ev["requested_reviewer"]["login"])
         if accion in ("opened", "ready_for_review") and not pr["draft"]:
             pr = gh(f"pulls/{pr['number']}")
+            poner_hito(pr)
             revs = [r["login"] for r in pr["requested_reviewers"]]
             if not revs:
                 elegido = elegir_revisor(pr)
