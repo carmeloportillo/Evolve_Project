@@ -12,6 +12,7 @@ Solo usa la biblioteca estándar de Python.
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -150,8 +151,33 @@ def canal_hito(m):
     return canales.get(m["title"] if m else "", canales["equipo_por_defecto"])
 
 
+def hito_de(item):
+    """Hito de un issue o PR. Un PR sin hito toma el del issue que cita.
+
+    Busca el issue en el título, la descripción («Refs #60», «Closes #60») y el
+    nombre de la rama (`fix/issue-60-...`). Si no encuentra ninguno, el hito actual.
+    """
+    if item.get("milestone"):
+        return item["milestone"]
+    if "head" in item or "pull_request" in item:
+        texto = f"{item.get('title') or ''} {item.get('body') or ''}"
+        numeros = re.findall(r"#(\d+)", texto)
+        rama = (item.get("head") or {}).get("ref", "")
+        numeros += re.findall(r"(?:issue|#)[-_/]?(\d+)", rama)
+        for n in dict.fromkeys(int(x) for x in numeros):
+            if n == item["number"]:
+                continue
+            try:
+                citado = gh(f"issues/{n}")
+            except Exception:
+                continue
+            if citado.get("milestone"):
+                return citado["milestone"]
+    return hito_actual()
+
+
 def canal_de(item):
-    return canal_hito(item.get("milestone") or hito_actual())
+    return canal_hito(hito_de(item))
 
 
 def avance(m):
@@ -209,6 +235,9 @@ def retrasos():
     en el reparto, pero le toca menos.
     """
     desde = datetime.now(timezone.utc) - timedelta(days=CONFIG.get("dias_retrasos", 30))
+    # La primera pasada (21/12) limpió PR antiguos con varios revisores: no cuenta.
+    inicio = datetime.fromisoformat(CONFIG.get("retrasos_desde", "2026-12-21T06:00:00+00:00"))
+    desde = max(desde, inicio)
     n, pagina = {}, 1
     while pagina <= 5:  # 500 eventos recientes bastan
         lote = gh("issues/events", per_page=100, page=pagina)
