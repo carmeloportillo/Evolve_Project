@@ -31,7 +31,7 @@ está en [`docs/datos.md`](../datos.md) y las instrucciones para obtener la mues
 - **Acceso:** `from src.datos import cargar` con la cadena `EVOLVE_DB_URL` en un `.env` local (se comparte solo
   por privado; nunca en el repositorio).
 - **Condiciones de uso:** uso académico autorizado por la empresa, limitado a este proyecto. No se publican
-  extracciones en el repositorio (`data/` está en `.gitignore`) ni se intenta reidentificar personas o la empresa.
+  extracciones en el repositorio (`data/` está en `.gitignore`) ni se intenta reidentificar personas.
 - **Cobertura:** una única extracción de unas **11 semanas** (otoño). Sin actualización periódica.
 - **Anonimización:** IDs sustituidos (`C…`, `A01`, `O…`), importes multiplicados por un factor desconocido y
   fechas desplazadas un número desconocido de semanas. `hora_local` y `dia_semana` son reales.
