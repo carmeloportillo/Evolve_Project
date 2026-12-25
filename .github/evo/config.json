@@ -1,0 +1,45 @@
+{
+  "repo": "carmeloportillo/Evolve_Project",
+  "menciones": true,
+  "canales": {
+    "TFM1": "C0CTS10V3ME",
+    "TFM2": "C0CSYQKFPKK",
+    "equipo_por_defecto": "C0CSYQKFPKK",
+    "general": "C0CSUE65T9C"
+  },
+  "personas": {
+    "carmeloportillo": {
+      "nombre": "Carmelo",
+      "slack": "U0CSUE5P7AS"
+    },
+    "EduardDGP": {
+      "nombre": "Edu",
+      "slack": "U0CSUEYPDAA"
+    },
+    "Antoino1997": {
+      "nombre": "Antonio",
+      "slack": "U0CSUF00Q3Y"
+    },
+    "pamela-pineda": {
+      "nombre": "Pam",
+      "slack": "U0CSYAN9ZB3"
+    },
+    "DanielCJ-27-03": {
+      "nombre": "Dani",
+      "slack": "U0CSF2MT0Q7"
+    }
+  },
+  "ignorar": [
+    "dependabot[bot]",
+    "github-actions[bot]"
+  ],
+  "etiqueta_destacado": "destacado",
+  "recordar_dias": [
+    7,
+    3,
+    1,
+    0
+  ],
+  "horas_aviso_revision": 24,
+  "horas_reasignar": 36
+}
