@@ -86,6 +86,7 @@ Evolve_Project/
 ├── reports/figures/      # Gráficos generados (no se suben)
 ├── src/                  # Código reutilizable (src/datos.py: acceso a la base de datos)
 ├── tests/                # Tests con pytest
+├── supabase/functions/   # Comandos de Evo en Slack (evo-slack)
 ├── .env.example          # Plantilla de la conexión a la base de datos
 ├── requirements.txt      # Dependencias del proyecto
 ├── requirements-dev.txt  # + herramientas de desarrollo
@@ -112,6 +113,9 @@ python -m ruff check src tests    # estilo
 Cada cambio va en una rama y entra en `main` por Pull Request con la revisión de un compañero, los checks en
 verde (tests, ruff y CodeQL) y commits firmados. Detalles en [CONTRIBUTING.md](CONTRIBUTING.md) y
 [SECURITY.md](SECURITY.md).
+
+**Evo**, el bot del equipo en Slack, asigna el revisor de cada PR y avisa de revisiones, entregas y
+novedades del repo. Qué hace y cómo cambiarlo: [.github/evo/README.md](.github/evo/README.md).
 
 ## Equipo
 

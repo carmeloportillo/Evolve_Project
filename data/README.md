@@ -55,4 +55,4 @@ El diccionario completo de todas las tablas, sus relaciones y las notas de anoni
 - Los importes están multiplicados por un factor desconocido y las fechas desplazadas: usa ratios,
   porcentajes y duraciones.
 - No subas a Git el `.env`, extracciones ni ficheros de `data/`.
-- No intentes reidentificar personas ni la empresa.
+- No intentes reidentificar personas.
