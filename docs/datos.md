@@ -37,7 +37,7 @@ conv = consulta("""
 | Importes | Multiplicados por un **factor constante desconocido**: los ratios, porcentajes y comparaciones son válidos; los euros absolutos **no** son reales. |
 | Fechas | Desplazadas un número **desconocido de semanas**: duraciones, día de la semana y estacionalidad semanal se conservan; las fechas de calendario **no** son reales. |
 | `hora_local`, `dia_semana` | Calculados con la fecha **original** (hora de Madrid): sí son reales. |
-| Textos | Motivos sin nombre de la empresa ni de competidores. |
+| Textos | Motivos sin nombres propios. |
 | Excluido | Nombres, comentarios libres, historial de cambios, ausencias del personal. |
 
 Periodo cubierto: unas **11 semanas** (otoño). Es poco para estacionalidad o para estudiar bajas a largo plazo.
@@ -119,4 +119,4 @@ Qué agente lleva cada oportunidad y cuándo; rol (`preventa`, `venta`, `gestor`
 
 - Los importes y fechas absolutas no son reales: usa ratios, porcentajes y duraciones.
 - Correlación ≠ causalidad (p. ej. *speed to lead*): las recomendaciones deberían validarse con pruebas.
-- No intentes reidentificar personas ni la empresa, ni cruces estos datos con otras fuentes.
+- No intentes reidentificar personas ni cruces estos datos con otras fuentes.
