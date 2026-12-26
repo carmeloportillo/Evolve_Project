@@ -7,7 +7,7 @@ entregas a mano.
 
 | Cuándo | Qué envía | Dónde |
 |---|---|---|
-| Se abre un PR (o sale de borrador) | Elige un revisor, lo pide en GitHub y le avisa | DM al revisor + canal del hito |
+| Se abre un PR (o sale de borrador) | Le pone el hito del issue que cita, elige un revisor, lo pide en GitHub y le avisa | DM al revisor + canal del hito |
 | Se suben commits a un PR | Aviso de cambios nuevos y, si había pedido cambios, vuelve a pedirle la revisión | DM a quien lo revisa |
 | Se aprueba un PR sin comentar | Pide que deje un comentario con lo revisado | DM + comentario en el PR |
 | Piden cambios en un PR | Aviso al autor | DM al autor + canal del hito |
@@ -22,9 +22,13 @@ entregas a mano.
 
 `#general-evolve` solo recibe información general: ni nombres ni pendientes.
 
+Ejemplo de cada mensaje: [PLANTILLAS.md](PLANTILLAS.md).
+
 ### Revisor automático
 
-Evo elige a la persona con menos revisiones pendientes, nunca al autor del PR (en caso de empate, rota).
+Evo elige a la persona con menos carga, nunca al autor del PR (en caso de empate, rota). La carga son
+sus revisiones pendientes más las que Evo le ha quitado en los últimos 30 días por no hacerlas a tiempo:
+quien se retrasa sigue en el reparto, pero le toca menos (`peso_retraso` y `dias_retrasos` en `config.json`).
 Se mantiene la regla de `main`: hace falta 1 aprobación para fusionar.
 
 Cada PR lleva un solo revisor. Si a las 36 h no ha revisado, Evo le quita la revisión y se la pide a
