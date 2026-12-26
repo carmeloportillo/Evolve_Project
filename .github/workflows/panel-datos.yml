@@ -1,0 +1,33 @@
+name: Panel · actualizar datos
+
+on:
+  schedule:
+    - cron: "41 5-21 * * *" # cada hora, de 6:41 a 22:41 en Madrid (horario de invierno)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency: panel-datos
+
+jobs:
+  datos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: panel
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Leer issues y PR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python panel/actualizar_panel.py salida
+      - name: Guardar en la base
+        env:
+          PANEL_CLAVE: ${{ secrets.PANEL_CLAVE }}
+        run: python panel/guardar.py salida

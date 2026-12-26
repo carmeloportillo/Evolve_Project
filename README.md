@@ -83,6 +83,7 @@ Evolve_Project/
 │   └── entregas/         # Un documento por actividad (00_ideas.md, 01_python.md…)
 ├── models/               # Modelos entrenados (no se suben)
 ├── notebooks/            # NN_descripcion.ipynb, en orden de ejecución
+├── panel/                # Web de seguimiento del equipo, con acceso de Google
 ├── reports/figures/      # Gráficos generados (no se suben)
 ├── src/                  # Código reutilizable (src/datos.py: acceso a la base de datos)
 ├── tests/                # Tests con pytest
