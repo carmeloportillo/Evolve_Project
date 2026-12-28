@@ -7,6 +7,7 @@
 -- Dónde vive gold: pendiente de #64. Propuesta: base PostgreSQL local (el profesor debe poder inspeccionarla).
 -- Crear la base (una vez):  createdb evolve_gold        (o desde pgAdmin)
 -- Ejecutar:                 psql -d evolve_gold -f sql/01_crear_tablas.sql
+--                           o: python -m src.cargar_silver --crear-tablas
 --
 -- Repetible: borra y recrea las tablas, así que no deja duplicados si se vuelve a lanzar.
 -- Restricciones: solo se declaran donde silver las garantiza (ver docs/modelo_datos.md §3).
@@ -28,6 +29,7 @@ DROP TABLE IF EXISTS silver.llamadas, silver.movimientos, silver.liquidaciones, 
 -- ---------------------------------------------------------------------
 
 -- Un cliente = un teléfono anonimizado que ha entrado al menos una vez como lead.
+-- El orden de columnas sigue el CSV de silver (grupo_fuente/subgrupo_fuente al final).
 CREATE TABLE silver.funnel_cliente (
     cliente_id                 TEXT PRIMARY KEY,
     f_primer_lead              TIMESTAMP,
@@ -36,8 +38,6 @@ CREATE TABLE silver.funnel_cliente (
     fuente_id                  TEXT,
     familia_fuente             TEXT,
     canal                      TEXT,
-    grupo_fuente               TEXT,
-    subgrupo_fuente            TEXT,
     n_leads                    INTEGER,
     n_llamadas                 NUMERIC,
     n_salientes                NUMERIC,
@@ -65,10 +65,13 @@ CREATE TABLE silver.funnel_cliente (
     estado_cliente             TEXT,
     baja_tras_firma            BOOLEAN,
     n_cuotas_pagadas           NUMERIC,
-    n_cuotas_fallidas          NUMERIC
+    n_cuotas_fallidas          NUMERIC,
+    grupo_fuente               TEXT,
+    subgrupo_fuente            TEXT
 );
 
 -- Un lead = una entrada de un cliente. Silver deja un solo lead por (cliente_id, fecha).
+-- El orden de columnas sigue el CSV de silver.
 CREATE TABLE silver.leads (
     lead_id                 TEXT PRIMARY KEY,
     cliente_id              TEXT NOT NULL REFERENCES silver.funnel_cliente (cliente_id),
@@ -77,10 +80,10 @@ CREATE TABLE silver.leads (
     dia_semana              INTEGER,
     fuente_id               TEXT,
     familia_fuente          TEXT,
+    canal                   TEXT,
+    es_nueva                BOOLEAN,
     grupo_fuente            TEXT,
     subgrupo_fuente         TEXT,
-    canal                   TEXT,
-    es_nueva                TEXT,          -- tipo por confirmar con el CSV de silver
     es_nueva_inconsistente  BOOLEAN,
     UNIQUE (cliente_id, fecha)
 );
@@ -166,7 +169,7 @@ CREATE TABLE silver.liquidaciones (
     deuda_original            NUMERIC,
     importe_acordado          NUMERIC,
     pct_descuento             NUMERIC,
-    penalizacion              TEXT,        -- tipo por confirmar con el CSV de silver
+    penalizacion              BOOLEAN,
     importe_real              NUMERIC,
     comision_exito            NUMERIC,
     receptor_pago             TEXT,
