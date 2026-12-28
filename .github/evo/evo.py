@@ -12,6 +12,7 @@ Solo usa la biblioteca estándar de Python.
 
 import json
 import os
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -150,8 +151,51 @@ def canal_hito(m):
     return canales.get(m["title"] if m else "", canales["equipo_por_defecto"])
 
 
+def hito_citado(item):
+    """Hito del issue que cita un PR, o None.
+
+    Busca el issue en el título, la descripción («Refs #60», «Closes #60») y el
+    nombre de la rama (`fix/issue-60-...`).
+    """
+    if "head" not in item and "pull_request" not in item:
+        return None
+    texto = f"{item.get('title') or ''} {item.get('body') or ''}"
+    numeros = re.findall(r"#(\d+)", texto)
+    rama = (item.get("head") or {}).get("ref", "")
+    numeros += re.findall(r"(?:issue|#)[-_/]?(\d+)", rama)
+    for n in dict.fromkeys(int(x) for x in numeros):
+        if n == item["number"]:
+            continue
+        try:
+            citado = gh(f"issues/{n}")
+        except Exception:
+            continue
+        if citado.get("milestone"):
+            return citado["milestone"]
+    return None
+
+
+def hito_de(item):
+    """Hito de un issue o PR: el suyo, el del issue que cita o el hito actual."""
+    return item.get("milestone") or hito_citado(item) or hito_actual()
+
+
+def poner_hito(pr):
+    """Un PR sin hito recibe el del issue que cita."""
+    if pr.get("milestone"):
+        return
+    m = hito_citado(pr)
+    if not m:
+        return
+    if DRY_RUN:
+        print(f"(dry-run) GitHub: #{pr['number']} al hito {m['title']}")
+    else:
+        gh(f"issues/{pr['number']}", "PATCH", {"milestone": m["number"]})
+    pr["milestone"] = m
+
+
 def canal_de(item):
-    return canal_hito(item.get("milestone") or hito_actual())
+    return canal_hito(hito_de(item))
 
 
 def avance(m):
@@ -175,9 +219,10 @@ def abiertos_por_persona(m):
 
 
 def elegir_revisor(pr, excluir=()):
-    """Revisor automático: la persona del equipo con menos revisiones pendientes.
+    """Revisor automático: la persona del equipo con menos carga.
 
-    Nunca el autor ni nadie de `excluir`. Si hay empate, rota según el número del PR.
+    Carga = revisiones pendientes + retrasos recientes (ver `retrasos`). Nunca el
+    autor ni nadie de `excluir`. Si hay empate, rota según el número del PR.
     """
     autor = pr["user"]["login"]
     candidatos = sorted(
@@ -192,9 +237,39 @@ def elegir_revisor(pr, excluir=()):
         for r in otro["requested_reviewers"]:
             if r["login"] in carga:
                 carga[r["login"]] += 1
+    peso = CONFIG.get("peso_retraso", 1)
+    for login, n in retrasos().items():
+        if login in carga:
+            carga[login] += peso * n
     minimo = min(carga.values())
     empatados = [login for login in candidatos if carga[login] == minimo]
     return empatados[pr["number"] % len(empatados)]
+
+
+def retrasos():
+    """Revisiones que Evo ha quitado a cada persona por no hacerlas a tiempo.
+
+    Cuenta las de los últimos `dias_retrasos` días: quien acumula retrasos sigue
+    en el reparto, pero le toca menos.
+    """
+    desde = datetime.now(timezone.utc) - timedelta(days=CONFIG.get("dias_retrasos", 30))
+    # La primera pasada (21/12) limpió PR antiguos con varios revisores: no cuenta.
+    inicio = datetime.fromisoformat(CONFIG.get("retrasos_desde", "2026-12-21T06:00:00+00:00"))
+    desde = max(desde, inicio)
+    n, pagina = {}, 1
+    while pagina <= 5:  # 500 eventos recientes bastan
+        lote = gh("issues/events", per_page=100, page=pagina)
+        for e in lote:
+            if datetime.fromisoformat(e["created_at"].replace("Z", "+00:00")) < desde:
+                return n
+            quien = (e.get("requested_reviewer") or {}).get("login")
+            if (e.get("event") == "review_request_removed" and quien
+                    and (e.get("actor") or {}).get("login") == "github-actions[bot]"):
+                n[quien] = n.get(quien, 0) + 1
+        if len(lote) < 100:
+            break
+        pagina += 1
+    return n
 
 
 def pedir_revision(pr, login):
@@ -302,6 +377,7 @@ def evento():
             avisar_revisor(pr, ev["requested_reviewer"]["login"])
         if accion in ("opened", "ready_for_review") and not pr["draft"]:
             pr = gh(f"pulls/{pr['number']}")
+            poner_hito(pr)
             revs = [r["login"] for r in pr["requested_reviewers"]]
             if not revs:
                 elegido = elegir_revisor(pr)
