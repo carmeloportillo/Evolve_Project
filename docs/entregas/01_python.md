@@ -32,7 +32,9 @@ está en [`docs/datos.md`](../datos.md) y las instrucciones para obtener la mues
   por privado; nunca en el repositorio).
 - **Condiciones de uso:** uso académico autorizado por la empresa, limitado a este proyecto. No se publican
   extracciones en el repositorio (`data/` está en `.gitignore`) ni se intenta reidentificar personas.
-- **Cobertura:** una única extracción de unas **11 semanas** (otoño). Sin actualización periódica.
+- **Cobertura y frecuencia:** una única extracción de unas **11 semanas** (otoño), hecha entre el 27 y el 30/11/2026
+  y disponible para el equipo desde el 30/11 (PR #38). En origen los datos se registran en tiempo real, pero esta
+  copia es una foto fija: sirve para analizar y entrenar, no para operar.
 - **Anonimización:** IDs sustituidos (`C…`, `A01`, `O…`), importes multiplicados por un factor desconocido y
   fechas desplazadas un número desconocido de semanas. `hora_local` y `dia_semana` son reales.
   Solo se interpretan ratios, porcentajes y duraciones.
@@ -45,6 +47,11 @@ está en [`docs/datos.md`](../datos.md) y las instrucciones para obtener la mues
 | Contratación | `contratos`, `deudas`, `liquidaciones` | un contrato / una deuda / un acuerdo | 3.019 contratos | producto, tarifa, cuotas, deuda declarada, descuento |
 | Cobros y gasto | `movimientos` | un movimiento | 6.464 movimientos | concepto, estado, importe, campaña |
 
+**Qué usamos para qué.** Para decidir a quién llamar solo sirve lo que se sabe **antes de la llamada** (fuente,
+hora, día, leads y llamadas previas). La deuda declarada, las llamadas posteriores y la firma llegan después: se usan
+para describir el embudo y medir el resultado, no para predecir. Falta un periodo más largo y la deuda antes de la
+oportunidad (ver sección 4).
+
 **Privacidad.** No hay nombres, teléfonos, comentarios libres ni historiales. Las entidades acreedoras con menos de
 5 casos se agrupan en `E_OTRAS`. Los notebooks muestran solo recuentos y agregados, nunca identificadores
 individuales.
@@ -55,8 +62,8 @@ individuales.
 
 - A nivel cliente, el 34,7 % llega a oportunidad y el 3,7 % firma. `firmo` (contrato firmado) y `won`
   (resultado del CRM) **no son lo mismo**: se fija `firmo` como resultado de negocio.
-- El origen pesa: los afiliados concentran el 83,6 % de los clientes pero firman el 2,8 %; campaña propia y
-  meta firman el 8,1 %.
+- El origen pesa: la base de leads del grupo sin reactivar (37.158 clientes) firma el 3,0 % y la reactivada
+  (4.069) el 8,1 %; los afiliados (8.386) el 2,2 %, y las fuentes pagadas (Meta, Google, WhatsApp; 4.811) el 8,3 %.
 - Los clientes que repiten como lead convierten más (4,8 % frente a 3,1 %).
 - La oportunidad se crea rápido (mediana 5,1 h desde el lead). Los motivos de pérdida se reparten entre
   "no perfila" (47,6 %) y "perdido" (37,0 %).
@@ -88,10 +95,7 @@ seguridad de los valores anteriores:
 | En `funnel_cliente`, la deuda ausente se guardó con el valor de tope (`deuda_total = 100000`, `n_acreedores = 8`, también tarjetas y microcréditos) en 49.784 clientes sin ninguna deuda registrada | La correlación con `firmo` era anormalmente alta (−0,65) y no había filas en `deudas` para esos clientes | Ausencia → nulo; tipo de deuda ausente en clientes con deuda → 0. Solo 28 clientes están en el tope real |
 | Las tres fuentes de la base de leads adquirida a una empresa vinculada (F09, F13, F16; el 69 % de los leads) estaban agrupadas como `afiliado` | Revisión con el negocio del significado de cada fuente | Nueva clasificación `grupo_fuente` (`base_grupo`, `pagada_gestionada`, `comercial`, `propia`) y `subgrupo_fuente` (`bruta`, `reactivada`) |
 
-Las cifras por familia de fuente de este documento y del notebook 02 se calcularon **antes** de la segunda
-corrección: donde dicen "afiliado" incluyen la base adquirida. Con la clasificación nueva, los afiliados
-(`comercial`) son 8.386 clientes y firman el 2,2 %; la base adquirida sin reactivar, 37.158 clientes y el 3,0 %;
-la reactivada, el 8,1 %; y las fuentes pagadas y gestionadas (Meta, Google, WhatsApp), el 8,3 %.
+Las cifras por origen de este documento y del notebook 02 ya usan la clasificación corregida.
 
 ## 3. Limpieza → silver
 
