@@ -12,7 +12,7 @@ matplotlib==3.11.2      # gráficos de los EDA
 seaborn==0.13.2         # gráficos estadísticos (notebook 02)
 
 # Machine learning
-scikit-learn==1.9.1     # modelos (Actividad 4)
+scikit-learn==1.10.0     # modelos (Actividad 4)
 
 # Notebooks
 jupyter==1.1.1          # entorno de notebooks
@@ -20,7 +20,7 @@ ipykernel==7.4.0        # kernel de la .venv en VS Code
 
 # Acceso a los datos (src/datos.py, ver data/README.md)
 python-dotenv==1.2.4    # lee EVOLVE_DB_URL del fichero .env
-psycopg[binary]==3.3.10 # conector PostgreSQL
+psycopg[binary]==3.3.11 # conector PostgreSQL
 SQLAlchemy==2.1.10      # conexión y consultas desde pandas
 
 # Ficheros Excel
